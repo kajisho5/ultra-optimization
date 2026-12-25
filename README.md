@@ -1,1 +1,185 @@
-# ultra-optimization
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/mark-dark.svg">
+    <img src="brand/mark-light.svg" width="180" alt="The ultra-optimization mark: an equals sign made of slanted strokes. In the lower bar, the strokes get thinner toward the right and vanish.">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/word-dark.svg">
+    <img src="brand/word-light.svg" height="48" alt="ultra-optimization">
+  </picture>
+</p>
+
+<p align="center"><b>Make code as fast as it can get, without changing a single answer.</b><br>
+An Agent Skill for Claude Code and other coding agents. Every speed-up has to race a slow, correct version of the code, and a script decides what stays.</p>
+
+<p align="center">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#the-judge">The judge</a> ·
+  <a href="#results">Results</a> ·
+  <a href="#limits">Limits</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-111317.svg"></a>
+  <img alt="Python 3.11 or later, no packages" src="https://img.shields.io/badge/python-3.11%2B%2C_no_packages-111317.svg">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/race-dark.svg">
+    <img src="docs/images/race-light.svg" width="600" alt="Chart of one race. The reference takes 99 ms. v1, v2 and v3 each change one thing and get faster, down to 68 ms, level with C zlib. v4 brings no gain and is dropped. A planted mistake is caught.">
+  </picture>
+</p>
+
+One real race: compressing a 6.2 MB screen image with a zlib written in Rust. The output had to equal that of C zlib, byte for byte, in all 23 test cases. Each candidate adds one change to the winner before it. One stroke is 2 ms, and the thin strokes are the time that is gone.
+
+## Why
+
+Ask a coding agent to make something faster, and it will hand you faster code. What you cannot see is whether the answers are still right. Fast code breaks at the edges: the empty file, the length one past the buffer, the cache that returns yesterday's result. The tests you already have may never look there.
+
+With this skill, the agent builds the check before it touches the code:
+
+- **A slow reference defines the right answer.** Every candidate has to give the same one.
+- **The check is checked.** The agent plants a mistake on purpose. If the check misses it, the check is fixed first.
+- **One change at a time.** A change without a measurable gain is dropped, however clever it is.
+- **A script judges, not the agent.** Correct comes first, then fast, then small.
+
+## Install
+
+```sh
+npx skills add kajisho5/ultra-optimization
+```
+
+Or copy the folder yourself, here for Claude Code:
+
+```sh
+git clone https://github.com/kajisho5/ultra-optimization
+mkdir -p ~/.claude/skills
+cp -r ultra-optimization/skills/ultra-optimization ~/.claude/skills/
+```
+
+The skill, its library and the messages of its scripts are written in Japanese.
+
+Then say what is slow:
+
+> This export takes 40 seconds. Make it faster.
+
+> Our CI needs 20 minutes. Find out why and fix it.
+
+> Move the hot loop of this script to Rust.
+
+> An agent wrote this fast parser. Can I trust it?
+
+## How it works
+
+| Step | What the agent does |
+|---|---|
+| 1. Measure | Finds the part that takes the time and sets a target in numbers. If the program is waiting for a disk or a network, faster code will not help, and the agent says so. |
+| 2. Set the rules | Writes down what must stay the same, such as bytes, rounding and exit codes, and what may change. |
+| 3. Keep a reference | Keeps a plain version that defines the right answer, and gets one more answer from an independent source, such as the original C library. |
+| 4. Test the judge | Collects edge cases, random inputs with a fixed seed and damaged inputs, and plants a mistake that has to be caught. |
+| 5. Skip work | Where the same input keeps coming back, tries a cache before tuning anything. |
+| 6. Race | Adds one change per candidate: better algorithms and data layouts first, then Rust for the hot part, fewer copies, SIMD, threads and compiler settings. |
+| 7. Lock it in | Leaves the reference in the test suite and limits the speed as a ratio, not in milliseconds. |
+| 8. Report | Says what helped, what was dropped, on which machine, and what was not checked. |
+
+Any programming language will do, because the judge compares what programs write, not how they are written.
+
+## The judge
+
+[`race.py`](skills/ultra-optimization/scripts/race.py) runs every candidate on every case. The agent describes the race in a small file:
+
+```toml
+[[entry]]        # first: the reference
+name = "reference"
+cmd = ["./reference", "{in}", "{out}"]
+
+[[entry]]
+name = "v1"
+cmd = ["./v1", "{in}", "{out}"]
+
+[[entry]]        # a planted mistake
+name = "broken"
+cmd = ["./broken", "{in}", "{out}"]
+broken = true
+
+[[case]]
+name = "empty file"
+in = "empty.bin"
+time = false     # compare, do not time
+
+[[case]]
+name = "large file"
+in = "large.bin"
+```
+
+```sh
+# compare all answers, then race
+python3 race.py race.toml
+
+# compare the answers only
+python3 race.py race.toml --check
+```
+
+- **Correct first.** One wrong byte or a different exit code puts a candidate out of the race.
+- **Fair timing.** The candidates take turns, and the order is reversed every round. To count as faster, a candidate has to win in at least three of four rounds, by 3% or more in the median. Anything less is reported as no difference.
+- **Caches are put to the test.** For a candidate with a cache, the judge changes one bit of the input and keeps its size and date. It also cuts the stored data in half and damages it. A candidate that then returns an old or broken answer is out.
+- **It fails loudly.** If a candidate is wrong, or if the planted mistake gets through, the exit code is 1.
+
+## The library
+
+When the agent needs its next idea, it searches a library of 635 short entries: 233 on incident reports, papers, RFCs, design patterns and lessons from other crafts, and 402 classics from algorithms, mathematics, puzzles and the laws of software. [`lookup.py`](skills/ultra-optimization/scripts/lookup.py) shows the few that fit the current step, so the whole library never has to be read.
+
+## Results
+
+All numbers were measured on 25 December 2026 with Rust 1.100, on a virtual machine with two cores of an Intel Xeon at 2.1 GHz.
+
+**A zlib in Rust.** This is the race in the chart above, with a second input. The rule was the same bytes as C zlib 1.3 at level 9.
+
+| | Image, 6.2 MB | JSON, 2.6 MB | |
+|---|--:|--:|---|
+| Reference | 99 ms | 752 ms | |
+| v1 | 1.29× | no gain | kept |
+| v2 | 1.32× | 1.69× | kept |
+| v3 | **1.49×** | **1.85×** | kept |
+| v4 | same as v3 | same as v3 | dropped |
+| C zlib 1.3 | 1.44× | 1.98× | target |
+
+The winner is level with C on the image and 6% behind it on the JSON file, without a line of `unsafe` code.
+
+**A cache.** Searching a 20-second video in 1080p for black frames took 2,355 ms. With the cache, it takes 2,411 ms the first time and 62 ms after that.
+
+**Compiler settings.** In a video and audio engine of 45,000 lines of Rust, link-time optimization with a single codegen unit made silence detection 1.89 times as fast and shrank the programs from 16.8 to 13.2 MB. Profile-guided optimization on top of that slowed H.264 decoding to between 0.83 and 0.94 times its original speed, so it was dropped.
+
+## Requirements
+
+- A coding agent that reads Agent Skills and can run commands. So far, the skill has been used with Claude.
+- Python 3.11 or later. The scripts need no packages.
+- Rust, if you want the hot part of your program moved there.
+
+The scripts have been run on Linux only. Memory cannot be measured on Windows.
+
+## Limits
+
+- **Evidence, not proof.** The judge compares answers on the cases it is given. For small functions, the skill suggests a proof tool such as [Kani](https://github.com/model-checking/kani).
+- **Repeatable programs only.** If the output depends on the clock, on chance or on the network, that has to be fixed first.
+- **Timings vary.** A busy or virtual machine blurs small gains. The judge then reports no difference rather than a lucky win.
+
+## Where the ideas come from
+
+Four projects shaped the method. Only ideas were taken from them, no code.
+
+| Project | Idea |
+|---|---|
+| [Rattle](https://github.com/anthropics/rattle) | A slow, short version is the specification. A planted bug tests the test. |
+| [Blood](https://github.com/anomalyco/blood) | Measure before tuning, compare with a recorded baseline, and only ever tighten the limit. |
+| [Trust](https://github.com/alabsystems/trust) | Separate what was proven from what was only checked. |
+| [whizzler](https://github.com/WhizzleWhizzle/whizzler) | Recognize earlier work by its content, and redo it at the slightest doubt. |
+
+## License
+
+[MIT](LICENSE)
