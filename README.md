@@ -19,13 +19,14 @@ An Agent Skill for Claude Code and other coding agents. Every speed-up has to ra
   <a href="#install"><b>Install</b></a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-judge">The judge</a> ·
+  <a href="#ci-that-skips-what-passed">CI</a> ·
   <a href="#results">Results</a> ·
   <a href="#limits">Limits</a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-111317.svg"></a>
-  <img alt="Rust 1.88 or later, no dependencies" src="https://img.shields.io/badge/rust-1.88%2B%2C_no_dependencies-111317.svg">
+  <img alt="Rust 1.89 or later, no dependencies" src="https://img.shields.io/badge/rust-1.89%2B%2C_no_dependencies-111317.svg">
 </p>
 
 <p align="center">
@@ -84,12 +85,14 @@ Then say what is slow:
 | 2. Set the rules | Writes down what must stay the same, such as bytes, rounding and exit codes, and what may change. |
 | 3. Keep a reference | Keeps a plain version that defines the right answer, and gets one more answer from an independent source, such as the original C library. |
 | 4. Test the judge | Collects edge cases, random inputs with a fixed seed and damaged inputs, and plants a mistake that has to be caught. |
-| 5. Skip work | Where the same input keeps coming back, tries a cache before tuning anything. |
-| 6. Race | Adds one change per candidate: better algorithms and data layouts first, then Rust for the hot part, fewer copies, SIMD, threads and compiler settings. |
+| 5. Skip work | Where the same input keeps coming back, tries a cache before tuning anything. In CI, skips the checks that already passed. |
+| 6. Race | Adds one change per candidate: better algorithms, order of work and data layouts first, then Rust for the hot part, fewer copies, SIMD, threads and compiler settings. A change that brought nothing gets one more try after the others are in. |
 | 7. Lock it in | Leaves the reference in the test suite and limits the speed as a ratio, not in milliseconds. |
 | 8. Report | Says what helped, what was dropped, on which machine, and what was not checked. |
 
 Any programming language will do, because the judge compares what programs write, not how they are written.
+
+If your agent can run other agents, they can build the candidates at the same time: one change, one folder and one branch each. The [guide for that](skills/ultra-optimization/references/agents.md) covers what they would otherwise trip over, and one agent does all the merging.
 
 ## The judge
 
@@ -130,7 +133,38 @@ ultra race race.toml --check
 - **Correct first.** One wrong byte or a different exit code puts a candidate out of the race.
 - **Fair timing.** The candidates take turns, and the order is reversed every round. To count as faster, a candidate has to win in at least three of four rounds, by 3% or more in the median. Anything less is reported as no difference.
 - **Caches are put to the test.** For a candidate with a cache, the judge changes one bit of the input and keeps its size and date. It also cuts the stored data in half and damages it. A candidate that then returns an old or broken answer is out.
+- **Threads are put to the test.** A candidate that can use threads runs with 1, 2, 3, 7 and more of them, three times each. One answer that changes puts it out, and its time on one thread is always shown next to its time on all cores.
+- **One measurement at a time.** Races that run on the same machine wait for each other before they time anything. `ultra busy -- cargo build` keeps a build out of the way too.
 - **It fails loudly.** If a candidate is wrong, or if the planted mistake gets through, the exit code is 1.
+
+## CI that skips what passed
+
+`ultra ci` runs your checks and writes down the ones that pass. A check runs again only when something it depends on has changed: its command, its files, a tool or an environment variable. After a failure, everything that passed stays passed, and only the rest runs.
+
+```toml
+[[check]]
+name = "unit tests"
+cmd = ["cargo", "test", "--locked"]
+files = ["src", "tests", "Cargo.toml", "Cargo.lock"]   # default: the whole repository
+with = [["rustc", "--version"]]                        # its output counts too
+```
+
+```sh
+# run what changed and what failed
+ultra ci ci.toml
+
+# find files you forgot to list
+ultra ci ci.toml --strict
+
+# run everything, for the main branch
+ultra ci ci.toml --all
+```
+
+- **It looks at the content.** Dates and sizes do not count. Undo a change, and the old pass is good again.
+- **A forgotten file is the one real danger**, because the check would be skipped although it could fail. `--strict` runs every check in a folder that holds only the files you listed.
+- **The checks that failed last time run first**, then new ones, then the quick ones.
+
+It works with any CI. For GitHub Actions, there is a [workflow to copy](skills/ultra-optimization/references/ci.md), and [this repository](.github/ci.toml) uses it as well.
 
 ## The library
 
@@ -157,10 +191,14 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 
 **Compiler settings.** In a video and audio engine of 45,000 lines of Rust, link-time optimization with a single codegen unit made silence detection 1.89 times as fast and shrank the programs from 16.8 to 13.2 MB. Profile-guided optimization on top of that slowed H.264 decoding to between 0.83 and 0.94 times its original speed, so it was dropped.
 
+**Two races at once.** This was measured on 26 December, with Rust 1.101. A candidate that uses both cores was 1.79 times as fast as the reference. When a second race ran at the same time without waiting, both races called it no faster at all. With waiting, both got 1.79 and 1.80.
+
+**This repository's CI.** A pull request that changes only the documentation used to run every check, which took 26 seconds on Linux and 51 or more on Windows. With `ultra ci`, it takes 12 and 18. A change to the tool itself still runs everything that depends on it, so it takes as long as before.
+
 ## Requirements
 
 - A coding agent that reads Agent Skills and can run commands. So far, the skill has been used with Claude.
-- Rust 1.88 or later, to build the tool. It is written in Rust, with no dependencies.
+- Rust 1.89 or later, to build the tool. It is written in Rust, with no dependencies.
 
 The tool is tested on Linux, macOS and Windows. Memory is measured on Linux and macOS.
 
@@ -177,7 +215,7 @@ Four projects shaped the method. Only ideas were taken from them, no code.
 | Project | Idea |
 |---|---|
 | [Rattle](https://github.com/anthropics/rattle) | A slow, short version is the specification. A planted bug tests the test. |
-| [Blood](https://github.com/anomalyco/blood) | Measure before tuning, compare with a recorded baseline, and only ever tighten the limit. |
+| [Blood](https://github.com/anomalyco/blood) | Measure before tuning, compare with a recorded baseline, and only ever tighten the limit. In CI, run what a change can affect, and everything when in doubt. |
 | [Trust](https://github.com/alabsystems/trust) | Separate what was proven from what was only checked. |
 | [whizzler](https://github.com/WhizzleWhizzle/whizzler) | Recognize earlier work by its content, and redo it at the slightest doubt. |
 

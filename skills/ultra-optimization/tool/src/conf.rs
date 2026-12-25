@@ -3,13 +3,13 @@
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
-enum Value {
+pub enum Value {
     Text(String),
     Number(f64),
     Yes(bool),
     List(Vec<Value>),
 }
-type Table = Vec<(String, Value)>;
+pub type Table = Vec<(String, Value)>;
 
 pub struct Entry {
     pub name: String,
@@ -20,6 +20,10 @@ impl Entry {
     /// 前の結果を使い回す候補か
     pub fn reuses(&self) -> bool {
         self.cmd.iter().any(|part| part.contains("{cache}"))
+    }
+    /// スレッドの数を変えられる候補か
+    pub fn spreads(&self) -> bool {
+        self.cmd.iter().any(|part| part.contains("{threads}"))
     }
 }
 pub struct Case {
@@ -140,10 +144,11 @@ impl Reader<'_> {
     }
 }
 
-/// `[いちばん上の設定（1 つだけ）, [[entry]] の並び, [[case]] の並び]`
-fn parse(text: &str) -> Result<[Vec<Table>; 3], String> {
+/// 使える表の名前を `kinds` に渡すと、`[いちばん上の設定（1 つだけ）, 1 つ目の表の並び, 2 つ目の表の並び, …]` を返す
+pub fn parse(text: &str, kinds: &[&str]) -> Result<Vec<Vec<Table>>, String> {
     let mut from = Reader { rest: text.trim_start_matches('\u{feff}').chars().peekable(), line: 1 };
-    let mut all = [vec![vec![]], vec![], vec![]];
+    let mut all = vec![vec![]; kinds.len() + 1];
+    all[0].push(vec![]);
     let mut now = 0;
     loop {
         from.gap();
@@ -157,11 +162,8 @@ fn parse(text: &str) -> Result<[Vec<Table>; 3], String> {
             from.blank();
             let name = from.key().map_err(wrong)?;
             from.blank();
-            now = match name.as_str() {
-                "entry" => 1,
-                "case" => 2,
-                _ => return Err(wrong(format!("知らない表です: {name}（使えるのは [[entry]] と [[case]]）"))),
-            };
+            let usable = || kinds.iter().map(|k| format!("[[{k}]]")).collect::<Vec<_>>().join(" と ");
+            now = 1 + kinds.iter().position(|k| *k == name).ok_or_else(|| wrong(format!("知らない表です: {name}（使えるのは {}）", usable())))?;
             if !(double && from.skips(']') && from.skips(']')) {
                 return Err(wrong(format!("[[{name}]] と書いてください")));
             }
@@ -187,7 +189,7 @@ fn parse(text: &str) -> Result<[Vec<Table>; 3], String> {
     }
 }
 
-fn get<'a>(table: &'a Table, key: &str) -> Option<&'a Value> {
+pub fn get<'a>(table: &'a Table, key: &str) -> Option<&'a Value> {
     table.iter().find(|(name, _)| name == key).map(|(_, value)| value)
 }
 fn text(table: &Table, key: &str) -> Result<Option<String>, String> {
@@ -212,8 +214,15 @@ fn yes(table: &Table, key: &str, or: bool) -> Result<bool, String> {
     }
 }
 
+/// 文字列の配列。`what` は、間違いを知らせるときの名前
+pub fn list(value: &Value, what: &str) -> Result<Vec<String>, String> {
+    let part = |part: &Value| if let Value::Text(part) = part { Some(part.clone()) } else { None };
+    let parts = if let Value::List(parts) = value { parts.iter().map(part).collect() } else { None };
+    parts.filter(|parts: &Vec<String>| !parts.is_empty()).ok_or(format!("{what} は配列で書いてください"))
+}
+
 /// 名前の並び。抜けも重なりも許さない
-fn names(kind: &str, tables: &[Table]) -> Result<Vec<String>, String> {
+pub fn names(kind: &str, tables: &[Table]) -> Result<Vec<String>, String> {
     let names: Vec<_> = tables.iter().map(|t| text(t, "name")).collect::<Result<_, _>>()?;
     if names.iter().enumerate().any(|(i, name)| name.is_none() || names[..i].contains(name)) {
         return Err(format!("[[{kind}]] の name が抜けているか、重なっています"));
@@ -221,25 +230,29 @@ fn names(kind: &str, tables: &[Table]) -> Result<Vec<String>, String> {
     Ok(names.into_iter().flatten().collect())
 }
 
-pub fn load(path: &Path) -> Result<Conf, String> {
+/// 設定ファイルを読んで、`(ファイルのあるフォルダ, 表)` を返す
+pub fn read(path: &Path, kinds: &[&str]) -> Result<(PathBuf, Vec<Vec<Table>>), String> {
     let unreadable = |e: String| format!("{} を読めません（{e}）", path.display());
-    let text_of = std::fs::read_to_string(path).map_err(|e| unreadable(e.to_string()))?;
-    let [top, entries, cases] = parse(&text_of).map_err(unreadable)?;
+    let text = std::fs::read_to_string(path).map_err(|e| unreadable(e.to_string()))?;
+    let all = parse(&text, kinds).map_err(unreadable)?;
     let base = std::path::absolute(path).map_err(|e| unreadable(e.to_string()))?;
-    let base = base.parent().unwrap_or(Path::new("/")).to_path_buf();
+    Ok((base.parent().unwrap_or(Path::new("/")).to_path_buf(), all))
+}
+
+pub fn load(path: &Path) -> Result<Conf, String> {
+    let (base, all) = read(path, &["entry", "case"])?;
+    let [top, entries, cases] = &all[..] else { unreachable!("表は 2 種類") };
     if entries.is_empty() || yes(&entries[0], "broken", false)? {
         return Err("先頭の [[entry]] は参照実装にしてください".into());
     }
     if cases.is_empty() {
         return Err("[[case]] がありません".into());
     }
-    let (entry_names, case_names) = (names("entry", &entries)?, names("case", &cases)?);
+    let (entry_names, case_names) = (names("entry", entries)?, names("case", cases)?);
 
     let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, base, entries: vec![], cases: vec![] };
     for (table, name) in entries.iter().zip(entry_names) {
-        let part = |part: &Value| if let Value::Text(part) = part { Some(part.clone()) } else { None };
-        let cmd = if let Some(Value::List(parts)) = get(table, "cmd") { parts.iter().map(part).collect() } else { None };
-        let cmd: Vec<String> = cmd.filter(|cmd: &Vec<String>| !cmd.is_empty()).ok_or(format!("{name} の cmd は配列で書いてください"))?;
+        let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("{name} の cmd"))?;
         out.entries.push(Entry { broken: yes(table, "broken", false)?, name, cmd });
     }
     for (table, name) in cases.iter().zip(case_names) {
@@ -261,7 +274,7 @@ mod tests {
     #[test]
     fn values() {
         let text = "\u{feff}rounds = 1_1 # 回数\r\nmin_gain = 1.03\n'a b' = -2.5e1\n[[entry]]\nname = \"参照\\\"実装\\u3042\"\ncmd = [ # 途中の改行\n  \"./a\",\n  '{in}\\x', # 終わりの , も\n]\nbroken = true\n\n[[ entry ]]\n[[case]]\ntime=false";
-        let [top, entries, cases] = parse(text).unwrap();
+        let [top, entries, cases] = parse(text, &["entry", "case"]).unwrap().try_into().unwrap();
         assert_eq!(top[0], [("rounds".into(), Value::Number(11.0)), ("min_gain".into(), Value::Number(1.03)), ("a b".into(), Value::Number(-25.0))]);
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0][0].1, Value::Text("参照\"実装あ".into()));
@@ -286,7 +299,7 @@ mod tests {
             ("a = \"\"\"x\"\"\"", 1),
             ("a = 2026-12-25", 1),
         ] {
-            let e = parse(text).expect_err(text);
+            let e = parse(text, &["entry", "case"]).expect_err(text);
             assert!(e.starts_with(&format!("{line} 行目: ")), "{text:?} -> {e}");
         }
     }

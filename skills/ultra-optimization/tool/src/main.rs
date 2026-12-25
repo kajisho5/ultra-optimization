@@ -1,9 +1,11 @@
 //! ultra-optimization のツール。外部ライブラリは使わない
 
+mod ci;
 mod conf;
 mod hash;
 mod judge;
 mod lookup;
+mod quiet;
 mod race;
 mod run;
 
@@ -13,6 +15,8 @@ use std::process::ExitCode;
 const HELP: &str = "\
 使い方:
   ultra race race.toml     候補を競わせ、正しさ → 速さ → メモリの順に判定する。書式は ultra race --help
+  ultra ci ci.toml         検査を走らせる。前に合格した時から何も変わっていない検査は飛ばす。書式は ultra ci --help
+  ultra busy -- コマンド   ビルドや試験を、速さの計測と重ならないように走らせる
   ultra lookup 語 語       古典と現代の一次資料 635 項目から、使える型を引く。使い方は ultra lookup --help
   ultra --version";
 
@@ -62,6 +66,8 @@ fn main() -> ExitCode {
     let command = if args.is_empty() { String::new() } else { args.remove(0) };
     ExitCode::from(match command.as_str() {
         "race" => race::main(args),
+        "ci" => ci::main(args),
+        "busy" => quiet::busy(args),
         "lookup" => lookup::main(args),
         "--version" | "-V" => {
             say!("ultra {}", env!("CARGO_PKG_VERSION"));

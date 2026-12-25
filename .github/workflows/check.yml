@@ -26,18 +26,27 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      # README に書いた一番古いバージョンで試験し、今のバージョンで警告を見る
-      - run: rustup toolchain install 1.88.0 --profile minimal
-      - run: rustup toolchain install 1.100.1 --profile minimal --component clippy
-      - name: ツールの警告
-        run: cargo +1.100.1 clippy --all-targets --manifest-path skills/ultra-optimization/tool/Cargo.toml -- -D warnings
-      - name: ツールの試験
-        run: cargo +1.88.0 test --manifest-path skills/ultra-optimization/tool/Cargo.toml
-      - name: SKILL.md の手順で入れる
-        run: |
-          cargo +1.88.0 install --locked --path skills/ultra-optimization/tool --target-dir "$RUNNER_TEMP/build" --root "$RUNNER_TEMP/ultra"
-          "$RUNNER_TEMP/ultra/bin/ultra" --version
-      - name: 絵が、描くコードと同じか
-        run: |
-          cargo +1.100.1 clippy --manifest-path brand/Cargo.toml -- -D warnings
-          cargo +1.88.0 run --release --manifest-path brand/Cargo.toml -- --check
+
+      # 検査を走らせる ultra。同じバージョンなら、前に作ったものを使う
+      - uses: actions/cache@v6
+        id: ultra
+        with:
+          path: ~/.cargo/bin/ultra*
+          key: ultra-1.2.0-${{ matrix.os }}
+      - name: ultra を用意する
+        if: steps.ultra.outputs.cache-hit != 'true'
+        run: cargo install --locked --path skills/ultra-optimization/tool --target-dir "$RUNNER_TEMP/build"
+
+      # PR では、前に合格した検査を飛ばす。main に入ったら全部走らせて、記録を作り直す
+      - uses: actions/cache/restore@v6
+        with:
+          path: .ultra
+          key: passed-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: passed-${{ matrix.os }}-
+      - name: 検査
+        run: ultra ci .github/ci.toml ${{ github.event_name == 'push' && github.run_attempt == 1 && '--all' || '' }}
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: .ultra
+          key: passed-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}

@@ -1,0 +1,47 @@
+# このリポの検査。前に合格した時から何も変わっていないものは飛ばす（ultra ci .github/ci.toml）。
+# files を変えたら、--strict で書き忘れがないか確かめる。Rust は、README に書いた一番古いバージョンにそろえる
+
+[[check]]
+name = "ツールの試験"
+before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "--component", "clippy"]]
+cmd = ["cargo", "+1.89.0", "test", "--manifest-path", "skills/ultra-optimization/tool/Cargo.toml"]
+files = [
+  "skills/ultra-optimization/tool",
+  "skills/ultra-optimization/references/classics.md",
+  "skills/ultra-optimization/references/modern.md",
+  "skills/ultra-optimization/references/patterns.md",
+]
+
+[[check]]
+name = "ツールの警告"
+before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "--component", "clippy"]]
+cmd = ["cargo", "+1.89.0", "clippy", "--all-targets", "--manifest-path", "skills/ultra-optimization/tool/Cargo.toml", "--", "-D", "warnings"]
+files = [
+  "skills/ultra-optimization/tool",
+  "skills/ultra-optimization/references/classics.md",
+  "skills/ultra-optimization/references/modern.md",
+  "skills/ultra-optimization/references/patterns.md",
+]
+
+[[check]]
+name = "SKILL.md の手順で入れる"
+before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "--component", "clippy"]]
+cmd = ["cargo", "+1.89.0", "install", "--locked", "--path", "skills/ultra-optimization/tool", "--target-dir", "target/build", "--root", "target/ultra", "--force"]
+files = [
+  "skills/ultra-optimization/tool",
+  "skills/ultra-optimization/references/classics.md",
+  "skills/ultra-optimization/references/modern.md",
+  "skills/ultra-optimization/references/patterns.md",
+]
+
+[[check]]
+name = "絵がコードと同じか"
+before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "--component", "clippy"]]
+cmd = ["cargo", "+1.89.0", "run", "--release", "--manifest-path", "brand/Cargo.toml", "--", "--check"]
+files = ["brand", "docs/images"]
+
+[[check]]
+name = "絵のコードの警告"
+before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "--component", "clippy"]]
+cmd = ["cargo", "+1.89.0", "clippy", "--manifest-path", "brand/Cargo.toml", "--", "-D", "warnings"]
+files = ["brand"]
