@@ -3,7 +3,7 @@
 //!   cargo run --release --manifest-path site/make/Cargo.toml
 //!
 //! target/site/ に、index.html と、リンクを貼ったときに出る絵（social-preview.png）を書く。重くなりすぎたら失敗する。
-//! 要るもの：Rust の wasm32-unknown-unknown、wasm-opt（npm install --global binaryen@134.0.0）、gzip
+//! 要るもの：Rust の wasm32-unknown-unknown、wasm-opt（npm install --global binaryen@134.0.0）、Node.js、gzip
 //!
 //! page.html の {{…}} は、次のものに置き換わる
 //!   {{page.js}}     そのファイルの中身。page.css、line.vert、line.frag も同じ。コメントと、なくてもよい空白は落とす
@@ -14,13 +14,13 @@
 //!   {{kb}}          このページ自身の重さ
 
 use brand::letters::{self, letters};
-use brand::{f, path, slat};
+use brand::{LEAN, f};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-/// 圧縮した後の重さの上限。サーバーが最初の 1 往復で送ってよい量（14,600 バイト。RFC 6928）に、返事の見出しの分を残す
+/// 圧縮した後の重さの上限。サーバーが最初の 1 往復で送ってよい量（14,600 バイト。RFC 6928）から、返事の見出しの分を引いてある
 const LIMIT: usize = 14_000;
 
 fn root() -> PathBuf {
@@ -37,6 +37,14 @@ fn run(name: &str, command: &mut Command) -> Vec<u8> {
     out.stdout
 }
 
+/// 傾いた線の束を、太い破線 1 本で描く。線は `(真ん中の x、太さ)` の並び。`y` は束の真ん中
+fn strokes(all: impl Iterator<Item = (f64, f64)>, y: f64, high: f64) -> String {
+    let edges: Vec<f64> = all.flat_map(|(x, wide)| [x - wide / 2.0, x + wide / 2.0]).map(|x| (x * 10.0).round() / 10.0).collect();
+    let dashes: Vec<String> = edges.windows(2).map(|pair| f(pair[1] - pair[0])).collect();
+    let (from, long) = (edges[0] + LEAN * y, edges[edges.len() - 1] - edges[0]);
+    format!("<path stroke-width=\"{}\" stroke-dasharray=\"{} 99\" transform=\"matrix(1 0-{LEAN} 1 0 0)\" d=\"M{} {}h{}\"/>", f(high), dashes.join(" "), f(from), f(y), f(long))
+}
+
 /// 見出し 1 行。文字は、形を 1 回だけ書いて、使い回す
 fn heading(text: &str, used: &mut BTreeSet<char>) -> String {
     // 行の頭の 1 は、左が空いて見えるので詰める
@@ -47,8 +55,7 @@ fn heading(text: &str, used: &mut BTreeSet<char>) -> String {
             ' ' => x += 40.0,
             // ロゴのハイフン。右へ行くほど細くなる線
             '-' => {
-                let dash: String = (0..5).map(f64::from).map(|j| path(&slat(x + 8.0 + 11.5 * j, -62.0, 9.4 * (1.0 - j / 5.4), 24.0))).collect();
-                write!(out, "<path fill=\"currentColor\" stroke=\"none\" d=\"{dash}\"/>").unwrap();
+                out += &strokes((0..5).map(f64::from).map(|j| (x + 8.0 + 11.5 * j, 9.4 * (1.0 - j / 5.4))), -50.0, 24.0);
                 x += 76.0;
             }
             _ => {
@@ -74,17 +81,12 @@ fn shapes(used: &BTreeSet<char>) -> String {
 /// 小さく見せる印。線は 12 本
 fn mark() -> String {
     let (high, pitch) = (62.0, 17.0);
-    let mut d = String::new();
-    for i in 0..12 {
-        let x = 24.0 + pitch * f64::from(i);
-        let t = ((f64::from(i) / 11.0 - 0.12) / 0.84).clamp(0.0, 1.0);
-        let left = pitch * 0.8 * (1.0 - t * t * (3.0 - 2.0 * t));
-        d += &path(&slat(x, 0.0, pitch * 0.8, high));
-        if left > 0.4 {
-            d += &path(&slat(x, high + 30.0, left, high));
-        }
-    }
-    format!("<svg class=\"mark\" viewBox=\"0 0 236 154\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"{d}\"/></svg>")
+    let left = |i: f64| {
+        let t = ((i / 11.0 - 0.12) / 0.84).clamp(0.0, 1.0);
+        1.0 - t * t * (3.0 - 2.0 * t)
+    };
+    let bar = |y: f64, left: fn(f64) -> f64| strokes((0..12).map(f64::from).map(|i| (24.0 + pitch * i, pitch * 0.8 * left(i))).filter(|one| one.1 > 0.4), y, high);
+    format!("<svg class=\"mark\" viewBox=\"0 0 236 154\" stroke=\"currentColor\" aria-hidden=\"true\">{}{}</svg>", bar(high / 2.0, |_| 1.0), bar(high * 1.5 + 30.0, left))
 }
 
 /// JavaScript と GLSL から、コメントと、なくても意味の変わらない空白を落とす。
@@ -132,7 +134,8 @@ fn wasm() -> String {
     run(
         "wasm-opt",
         Command::new("wasm-opt")
-            .args(["-Oz", "--strip-debug", "--strip-producers", "--strip-target-features"])
+            // 近道の計算（--fast-math）を許しても、4,200 コマ分の線の位置は 1 ビットも変わらなかった
+            .args(["-Oz", "--fast-math", "--strip-debug", "--strip-producers", "--strip-target-features"])
             .args(able.map(|name| format!("--enable-{name}")))
             .arg(draw.join("target/wasm32-unknown-unknown/release/draw.wasm"))
             .arg("-o")
@@ -178,11 +181,13 @@ fn main() -> ExitCode {
         _ => panic!("{{{{{what}}}}} を知りません"),
     });
 
-    // 重さは、仮の数字で 1 回測ってから書き込む
+    // 重さは、仮の数字で 1 回測ってから書き込む。gzip ではなく Node.js の zlib で測るのは、GitHub Pages が実際に送る量と
+    // ほとんど同じになるから（14,033 バイト送られたときに 14,021。gzip は 13,724 で、軽く出すぎる）
     let file = out.join("index.html");
     let weigh = |page: &str| {
         std::fs::write(&file, page).expect("index.html を書けません");
-        run("gzip", Command::new("gzip").args(["-9", "-n", "-c"]).arg(&file)).len()
+        let code = "process.stdout.write(zlib.gzipSync(fs.readFileSync(process.argv[1]), {level: 9}))";
+        run("node", Command::new("node").args(["-e", code]).arg(&file)).len()
     };
     let first = weigh(&page.replace("{{kb}}", "10.0"));
     let size = weigh(&page.replace("{{kb}}", &format!("{:.1}", first as f64 / 1000.0)));
