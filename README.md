@@ -16,6 +16,7 @@
 An Agent Skill for Claude Code and other coding agents. Every speed-up has to race a slow, correct version of the code, and a judge decides what stays.</p>
 
 <p align="center">
+  <a href="https://kajisho5.github.io/ultra-optimization/"><b>Website</b></a> ·
   <a href="#install"><b>Install</b></a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-judge">The judge</a> ·
