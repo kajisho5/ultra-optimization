@@ -1,23 +1,31 @@
 ---
 name: ultra-optimization
-description: プログラムを、答えを1つも変えずに限界まで速く・軽くする。Rust を土台に、Rattle・Blood・whizzler の考え方を取り入れた進め方。遅くても正しい参照実装と候補を競わせて採否を決める判定スクリプト、計算のやり直しを消す安全なキャッシュの作り方、古典と現代の一次資料635項目から次の改善を探す検索を備える。「速くして」「重い」「最適化して」「メモリを減らして」「〇〇より速くしたい」「キャッシュを入れたい」「CIやビルドやテストが遅い」「同じ処理を何度もやり直している」「Rustに移植して速くしたい」「SIMD・並列化・PGOを試して」「AIに競わせて」「古典や一次資料から型を引いて」と言われたとき、AIが書いた速いコードを信用してよいか確かめたいときに使う。対象の言語は問わない。ふだんの機能追加やリファクタリング、SEO・広告・文章・スキルの最適化には使わない。
+description: プログラムを、答えを1つも変えずに限界まで速く・軽くする。Rust を土台に、Rattle・Blood・whizzler の考え方を取り入れた進め方。遅くても正しい参照実装と候補を競わせて採否を決める判定ツール、計算のやり直しを消す安全なキャッシュの作り方、古典と現代の一次資料635項目から次の改善を探す検索を備える。「速くして」「重い」「最適化して」「メモリを減らして」「〇〇より速くしたい」「キャッシュを入れたい」「CIやビルドやテストが遅い」「同じ処理を何度もやり直している」「Rustに移植して速くしたい」「SIMD・並列化・PGOを試して」「AIに競わせて」「古典や一次資料から型を引いて」と言われたとき、AIが書いた速いコードを信用してよいか確かめたいときに使う。対象の言語は問わない。ふだんの機能追加やリファクタリング、SEO・広告・文章・スキルの最適化には使わない。
 license: MIT
-compatibility: 付属のスクリプトは Python 3.11 以上。外部ライブラリは使わない。
+compatibility: 付属のツール ultra のビルドに Rust 1.88 以上（cargo）が必要。外部ライブラリは使わない。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # ultra-optimization
 
 答えを1つも変えずに、限界まで速く・軽くする。判定が甘いと、速いが間違ったコードが通る。時間は、改善より先に判定の準備にかける。
 
+## 0. ツールを入れる
+
+判定と資料の検索は、付属のコマンド `ultra` でする。`ultra --version` が `ultra 1.1.0` と答えなければ、このスキルのフォルダの `tool` から入れる。10秒ほどで終わる。
+
+```bash
+cargo install --locked --path <このスキルのフォルダ>/tool --target-dir <一時フォルダ>
+```
+
+cargo がなければ、Rust を入れてよいか人に聞く。入れられないときは、答えの一致と時間の比を調べるスクリプトを手元の言語で書き、付属の判定を使っていないことを報告に書く。
+
 古典と現代の一次資料から、次の3回で使える型を引く。合いそうな1〜3個だけを `--full 番号` で読み、「何を変え、何を測るか」に書き直せたものだけを使う。`references/modern.md` と `references/classics.md` は合わせて約23万字あるので、直接開かない。
 
-- 始める前：`python3 scripts/lookup.py --step 1 2 3 4`
-- 改善を選ぶ前：`python3 scripts/lookup.py --step 5 6`
-- 終える前：`python3 scripts/lookup.py --step 7 8`
-
-`scripts/` と `references/` は、このスキルのフォルダの中にある。
+- 始める前：`ultra lookup --step 1 2 3 4`
+- 改善を選ぶ前：`ultra lookup --step 5 6`
+- 終える前：`ultra lookup --step 7 8`
 
 ## 1. 直す場所を測って決める
 
@@ -44,7 +52,7 @@ metadata:
 
 ## 4. 判定を用意し、甘くないか試す
 
-`race.toml` を書く。書式は `python3 scripts/race.py --help` で出る（スクリプト本体は読まない）。ケースは次をそろえる。
+`race.toml` を書く。書式は `ultra race --help` で出る（ツールのソースは読まない）。ケースは次をそろえる。
 
 - 空、1個、2個、内部の区切りの前後（バッファの大きさ −1・ちょうど・+1）
 - 全部同じ値、種を固定した乱数、壊れた入力
@@ -52,9 +60,9 @@ metadata:
 - **わざと壊した実装**（`broken = true`）を最低1つ。境目を1つずらす程度の、ありそうな間違いにする。見逃したら、候補より先にケースを足す
 
 ```bash
-python3 scripts/race.py race.toml --check                                  # 正しさだけ
-python3 scripts/race.py race.toml --against v2 --only v3 --log race.jsonl  # 今の1位 v2 と、新しい v3 だけ
-python3 scripts/race.py race.toml --log race.jsonl                         # 最後に全候補
+ultra race race.toml --check                                  # 正しさだけ
+ultra race race.toml --against v2 --only v3 --log race.jsonl  # 今の1位 v2 と、新しい v3 だけ
+ultra race race.toml --log race.jsonl                         # 最後に全候補
 ```
 
 ## 5. やらなくてよい計算を先に消す
@@ -112,4 +120,4 @@ python3 scripts/race.py race.toml --log race.jsonl                         # 最
 
 - Rust で書く・Rust に移すとき（ビルド設定の試し方、よく効く書き方、実測例、テストの置き方、Kani）：[references/rust.md](references/rust.md)
 - Rattle・Blood・Trust・whizzler を使うか聞かれたとき、この進め方の出どころ：[references/languages.md](references/languages.md)
-- 速さ以外の相談（設計、障害、画面、進め方）で型を引くとき：`python3 scripts/lookup.py 語 語`。章の一覧は `--list`
+- 速さ以外の相談（設計、障害、画面、進め方）で型を引くとき：`ultra lookup 語 語`。章の一覧は `--list`

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center"><b>Make code as fast as it can get, without changing a single answer.</b><br>
-An Agent Skill for Claude Code and other coding agents. Every speed-up has to race a slow, correct version of the code, and a script decides what stays.</p>
+An Agent Skill for Claude Code and other coding agents. Every speed-up has to race a slow, correct version of the code, and a judge decides what stays.</p>
 
 <p align="center">
   <a href="#install"><b>Install</b></a> ·
@@ -25,7 +25,7 @@ An Agent Skill for Claude Code and other coding agents. Every speed-up has to ra
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-111317.svg"></a>
-  <img alt="Python 3.11 or later, no packages" src="https://img.shields.io/badge/python-3.11%2B%2C_no_packages-111317.svg">
+  <img alt="Rust 1.88 or later, no dependencies" src="https://img.shields.io/badge/rust-1.88%2B%2C_no_dependencies-111317.svg">
 </p>
 
 <p align="center">
@@ -46,7 +46,7 @@ With this skill, the agent builds the check before it touches the code:
 - **A slow reference defines the right answer.** Every candidate has to give the same one.
 - **The check is checked.** The agent plants a mistake on purpose. If the check misses it, the check is fixed first.
 - **One change at a time.** A change without a measurable gain is dropped, however clever it is.
-- **A script judges, not the agent.** Correct comes first, then fast, then small.
+- **A program judges, not the agent.** Correct comes first, then fast, then small.
 
 ## Install
 
@@ -62,7 +62,9 @@ mkdir -p ~/.claude/skills
 cp -r ultra-optimization/skills/ultra-optimization ~/.claude/skills/
 ```
 
-The skill, its library and the messages of its scripts are written in Japanese.
+The first time, the agent builds the tool that comes with the skill, with `cargo install`. That takes about ten seconds.
+
+The skill, its library and the messages of its tool are written in Japanese.
 
 Then say what is slow:
 
@@ -91,7 +93,7 @@ Any programming language will do, because the judge compares what programs write
 
 ## The judge
 
-[`race.py`](skills/ultra-optimization/scripts/race.py) runs every candidate on every case. The agent describes the race in a small file:
+[`ultra race`](skills/ultra-optimization/tool/src/race.rs) runs every candidate on every case. The agent describes the race in a small file:
 
 ```toml
 [[entry]]        # first: the reference
@@ -119,10 +121,10 @@ in = "large.bin"
 
 ```sh
 # compare all answers, then race
-python3 race.py race.toml
+ultra race race.toml
 
 # compare the answers only
-python3 race.py race.toml --check
+ultra race race.toml --check
 ```
 
 - **Correct first.** One wrong byte or a different exit code puts a candidate out of the race.
@@ -132,7 +134,7 @@ python3 race.py race.toml --check
 
 ## The library
 
-When the agent needs its next idea, it searches a library of 635 short entries: 233 on incident reports, papers, RFCs, design patterns and lessons from other crafts, and 402 classics from algorithms, mathematics, puzzles and the laws of software. [`lookup.py`](skills/ultra-optimization/scripts/lookup.py) shows the few that fit the current step, so the whole library never has to be read.
+When the agent needs its next idea, it searches a library of 635 short entries: 233 on incident reports, papers, RFCs, design patterns and lessons from other crafts, and 402 classics from algorithms, mathematics, puzzles and the laws of software. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) shows the few that fit the current step, so the whole library never has to be read.
 
 ## Results
 
@@ -158,10 +160,9 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 ## Requirements
 
 - A coding agent that reads Agent Skills and can run commands. So far, the skill has been used with Claude.
-- Python 3.11 or later. The scripts need no packages.
-- Rust, if you want the hot part of your program moved there.
+- Rust 1.88 or later, to build the tool. It is written in Rust, with no dependencies.
 
-The scripts have been run on Linux only. Memory cannot be measured on Windows.
+The tool is tested on Linux, macOS and Windows. Memory is measured on Linux and macOS.
 
 ## Limits
 
