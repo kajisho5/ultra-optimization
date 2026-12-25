@@ -9,41 +9,17 @@
 //! social-preview.png  リンクを貼ったときに出る絵
 //! race-*.svg          README の図（docs/images/）
 
-mod fill;
-mod letters;
-mod png;
-
-use letters::letters;
+use brand::letters::{self, letters};
+use brand::{LEAN, f, fill, path, png, slat};
 use std::fmt::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
 /// 明るい画面と、暗い画面
 const MODES: [(&str, &str); 2] = [("light", "#111317"), ("dark", "#eceef1")];
-/// 線の傾き。高さ 1 あたり、上がどれだけ右へ寄るか
-const LEAN: f64 = 0.36;
-
-/// 小数点の下 1 桁まで
-fn f(v: f64) -> String {
-    if v.abs() < 0.05 {
-        return "0".into();
-    }
-    format!("{v:.1}").trim_end_matches('0').trim_end_matches('.').into()
-}
-
 fn smooth(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
-}
-
-/// 傾いた線 1 本の、4 つの角。x は真ん中、y は上の端
-fn slat(x: f64, y: f64, wide: f64, high: f64) -> [fill::Point; 4] {
-    let k = high * LEAN / 2.0;
-    [(x - wide / 2.0 + k, y), (x + wide / 2.0 + k, y), (x + wide / 2.0 - k, y + high), (x - wide / 2.0 - k, y + high)]
-}
-fn path(points: &[fill::Point]) -> String {
-    let all: Vec<String> = points.iter().map(|p| format!("{} {}", f(p.0), f(p.1))).collect();
-    format!("M{}Z", all.join("L"))
 }
 
 fn page(body: &str, view: &str, size: (f64, f64), title: &str, ink: &str, css: &str) -> String {

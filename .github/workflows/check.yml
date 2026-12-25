@@ -45,6 +45,9 @@ jobs:
           restore-keys: passed-${{ matrix.os }}-
       - name: 検査
         run: ultra ci .github/ci.toml ${{ github.event_name == 'push' && github.run_attempt == 1 && '--all' || '' }}
+      - name: ホームページの検査
+        if: runner.os == 'Linux'
+        run: ultra ci .github/site.toml ${{ github.event_name == 'push' && github.run_attempt == 1 && '--all' || '' }}
       - uses: actions/cache/save@v6
         if: always()
         with:

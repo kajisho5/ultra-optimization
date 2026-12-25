@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ultra-optimization</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" property="og:description" content="An Agent Skill that makes code as fast as it can get, without changing a single answer.">
+<meta property="og:title" content="ultra-optimization">
+<meta property="og:url" content="https://kajisho5.github.io/ultra-optimization/">
+<meta property="og:image" content="https://kajisho5.github.io/ultra-optimization/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://kajisho5.github.io/ultra-optimization/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23111317' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23eceef1' d='M9 6h4l-3 8H6zm6 0h4l-3 8h-4zm6 0h4l-3 8h-4zM9 18h4l-3 8H6zm6 0h2.6l-3 8H12zm6 0h1l-3 8h-1z'/%3E%3C/svg%3E">
+<style>{{page.css}}</style>
+<noscript><style>.b { background: repeating-linear-gradient(110deg, var(--ink) 0 4px, #0000 4px 6px) } .live { display: none }</style></noscript>
+</head>
+<body>
+{{letters:0123456789out}}
+<canvas id="c" aria-hidden="true"></canvas>
+
+<header>{{mark}}{{h:ultra-optimization}}<a href="https://github.com/kajisho5/ultra-optimization">GitHub</a></header>
+
+<section>
+<h1>{{h:Same answer.}}{{h:Less time.}}</h1>
+<p class="say">An Agent Skill that makes code as fast as it can get, without changing a single answer. <span class="live">This race is live, in your browser.</span></p>
+<div class="race off" id="race"><ol><i class="b" data-spot="0"></i><i class="b" data-spot="1"></i>
+<li><b>reference</b><span>tries every divisor</span><em></em></li>
+<li><b>v1</b><span>skips even numbers</span><em></em></li>
+<li><b>v2</b><span>divides by primes only</span><em></em></li>
+<li><b>v3</b><span>never divides</span><em></em></li>
+<li><b>broken</b><span>v3 with a planted mistake</span><em></em></li>
+</ol></div>
+<div class="under live"><p id="told">All five count the primes below <b>2,000,000</b>. The width of a stroke is an answer, and the reference checks every stroke it passes.</p><button id="again" type="button">Race again</button></div>
+</section>
+
+<section>
+<div class="fig"><div class="b" data-spot="2"></div></div>
+<div class="step s"><div class="txt"><div><h2>{{h:Keep the slow one.}}</h2><p>It is plain and correct, so it defines the right answer. Every faster one has to match it, stroke for stroke.</p></div></div></div>
+<div class="step s"><div class="txt"><div><h2>{{h:Plant a mistake.}}</h2><p>One candidate is broken on purpose. If the judge misses it, the judge gets fixed first.</p></div></div></div>
+<div class="step s"><div class="txt"><div><h2>{{h:Change one thing.}}</h2><p>Each candidate takes the winner so far and adds a single change, so you know what helped.</p></div></div></div>
+<div class="step s"><div class="txt"><div><h2>{{h:Keep what wins.}}</h2><p>Correct first. Then faster in three of four rounds, by 3% or more. The rest is dropped, however clever it looks.</p></div></div></div>
+</section>
+
+<section class="won s">
+<h2>{{h:Races so far}}</h2>
+<ul>
+<li>{{h:1.49x}}<div><h3>A zlib in Rust</h3><p>On a 6.2 MB image. Byte for byte the output of C zlib, and level with its speed.</p></div><div class="b" data-spot="3"></div></li>
+<li>{{h:38x}}<div><h3>A search for black frames in a video</h3><p>From the second time on. The cache checks every stored answer before it uses it.</p></div><div class="b" data-spot="4"></div></li>
+<li>{{h:1.89x}}<div><h3>Silence detection</h3><p>In an audio engine of 45,000 lines of Rust, from two compiler settings.</p></div><div class="b" data-spot="5"></div></li>
+</ul>
+<p class="note">Thick strokes are the time that is left, thin ones the time that is gone. Two ideas are out: writing four bytes at a time gained nothing, and profile-guided optimization slowed video decoding. <a href="https://github.com/kajisho5/ultra-optimization#results">How this was measured</a></p>
+</section>
+
+<section class="shelf s">
+<div class="stay"><div class="say"><h2>{{h:635 ideas to try}}</h2><p>Incident reports, papers, RFCs, puzzles and old laws of software. Your agent pulls out the few that fit the step it is on.</p></div><div class="b" data-spot="6"></div></div>
+</section>
+
+<section class="get s">
+<div class="b" data-spot="7"></div>
+<h2>{{h:Race your code}}</h2>
+<div class="cmd"><code><span>npx skills add kajisho5/<wbr><i>ultra-optimization</i></span></code><button id="copy" class="solid" type="button">Copy</button></div>
+<p>Then tell your agent what is slow: <b>“This export takes 40 seconds. Make it faster.”</b></p>
+<p>For coding agents that read Agent Skills. Used with Claude so far. Needs Rust 1.89 or later. The skill itself is in Japanese.</p>
+</section>
+
+<footer><span>This page is {{kb}} KB, race included. No fonts, images or libraries.</span><a href="https://github.com/kajisho5/ultra-optimization/blob/main/LICENSE">MIT License</a></footer>
+<script>
+{{page.js}}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[package]
+name = "make"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+# 見出しの文字と印は、ロゴと同じコードで描く
+[dependencies]
+brand = { path = "../../brand" }
+
+[workspace]

@@ -1,0 +1,51 @@
+# ホームページ（site/）を作って、GitHub Pages に置く
+# はじめに 1 回だけ、設定の Pages で「Source」を「GitHub Actions」にしておく
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - brand/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: 作るのに要るものを入れる
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown
+          npm install --global --no-fund --no-audit binaryen@134.0.0
+      - name: 競走の答えを確かめる
+        run: cargo +1.101.0 test --release --manifest-path site/draw/Cargo.toml
+      - name: 作って、重さを見る
+        run: cargo +1.101.0 run --release --manifest-path site/make/Cargo.toml
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
