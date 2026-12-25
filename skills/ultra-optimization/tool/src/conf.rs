@@ -1,0 +1,293 @@
+//! race.toml を読む。TOML のうち、このツールで使う書き方だけ：表の並び（[[entry]] と [[case]]）、文字列、数、true と false、配列
+
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq)]
+enum Value {
+    Text(String),
+    Number(f64),
+    Yes(bool),
+    List(Vec<Value>),
+}
+type Table = Vec<(String, Value)>;
+
+pub struct Entry {
+    pub name: String,
+    pub cmd: Vec<String>,
+    pub broken: bool,
+}
+impl Entry {
+    /// 前の結果を使い回す候補か
+    pub fn reuses(&self) -> bool {
+        self.cmd.iter().any(|part| part.contains("{cache}"))
+    }
+}
+pub struct Case {
+    pub name: String,
+    pub input: Option<PathBuf>,
+    pub want: Option<PathBuf>,
+    pub time: bool,
+}
+pub struct Conf {
+    pub base: PathBuf,
+    pub rounds: usize,
+    pub min_gain: f64,
+    pub entries: Vec<Entry>,
+    pub cases: Vec<Case>,
+}
+
+struct Reader<'a> {
+    rest: std::iter::Peekable<std::str::Chars<'a>>,
+    line: usize,
+}
+
+impl Reader<'_> {
+    fn next(&mut self) -> Option<char> {
+        let c = self.rest.next();
+        self.line += usize::from(c == Some('\n'));
+        c
+    }
+    fn skips(&mut self, c: char) -> bool {
+        let hit = self.rest.peek() == Some(&c);
+        if hit {
+            self.next();
+        }
+        hit
+    }
+    fn blank(&mut self) {
+        while self.rest.next_if(|c| matches!(c, ' ' | '\t' | '\r')).is_some() {}
+    }
+    /// 空白と、改行と、# から行の終わりまで
+    fn gap(&mut self) {
+        loop {
+            self.blank();
+            if self.rest.peek() == Some(&'#') {
+                while self.rest.next_if(|&c| c != '\n').is_some() {}
+            }
+            if !self.skips('\n') {
+                return;
+            }
+        }
+    }
+    fn word(&mut self, also: &str) -> String {
+        std::iter::from_fn(|| self.rest.next_if(|&c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || also.contains(c))).collect()
+    }
+    fn key(&mut self) -> Result<String, String> {
+        if matches!(self.rest.peek(), Some('"' | '\'')) {
+            return self.text();
+        }
+        let word = self.word("");
+        if word.is_empty() { Err("名前がありません".into()) } else { Ok(word) }
+    }
+
+    fn text(&mut self) -> Result<String, String> {
+        let quote = self.next().unwrap_or('"');
+        let mut out = String::new();
+        loop {
+            match self.next() {
+                None | Some('\n') => return Err("文字列が閉じていません".into()),
+                Some(c) if c == quote => break,
+                Some('\\') if quote == '"' => out.push(match self.next() {
+                    Some('n') => '\n',
+                    Some('t') => '\t',
+                    Some('r') => '\r',
+                    Some('b') => '\u{8}',
+                    Some('f') => '\u{c}',
+                    Some(c @ ('"' | '\\')) => c,
+                    Some(c @ ('u' | 'U')) => {
+                        let digits: String = (0..if c == 'u' { 4 } else { 8 }).filter_map(|_| self.next()).collect();
+                        let found = u32::from_str_radix(&digits, 16).ok().and_then(char::from_u32);
+                        found.ok_or(format!("文字の番号が違います: \\{c}{digits}"))?
+                    }
+                    _ => return Err("\\ のあとの文字が違います。Windows のパスの区切りは / か \\\\ で書いてください".into()),
+                }),
+                Some(c) => out.push(c),
+            }
+        }
+        if out.is_empty() && self.rest.peek() == Some(&quote) {
+            return Err("3 つ並べた引用符には対応していません".into());
+        }
+        Ok(out)
+    }
+
+    fn value(&mut self) -> Result<Value, String> {
+        match self.rest.peek() {
+            Some('"' | '\'') => Ok(Value::Text(self.text()?)),
+            Some('[') => {
+                self.next();
+                let mut list = vec![];
+                loop {
+                    self.gap();
+                    if self.skips(']') {
+                        return Ok(Value::List(list));
+                    }
+                    list.push(self.value()?);
+                    self.gap();
+                    if !self.skips(',') && self.rest.peek() != Some(&']') {
+                        return Err("配列の区切りの , がありません".into());
+                    }
+                }
+            }
+            _ => match self.word(".+").as_str() {
+                "true" => Ok(Value::Yes(true)),
+                "false" => Ok(Value::Yes(false)),
+                word if word.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '+') => {
+                    word.replace('_', "").parse().map(Value::Number).map_err(|_| format!("読めない値です: {word}"))
+                }
+                word => Err(format!("読めない値です: {word}（文字列は \" で囲んでください）")),
+            },
+        }
+    }
+}
+
+/// `[いちばん上の設定（1 つだけ）, [[entry]] の並び, [[case]] の並び]`
+fn parse(text: &str) -> Result<[Vec<Table>; 3], String> {
+    let mut from = Reader { rest: text.trim_start_matches('\u{feff}').chars().peekable(), line: 1 };
+    let mut all = [vec![vec![]], vec![], vec![]];
+    let mut now = 0;
+    loop {
+        from.gap();
+        let line = from.line;
+        let wrong = |what: String| format!("{line} 行目: {what}");
+        if from.rest.peek().is_none() {
+            return Ok(all);
+        }
+        if from.skips('[') {
+            let double = from.skips('[');
+            from.blank();
+            let name = from.key().map_err(wrong)?;
+            from.blank();
+            now = match name.as_str() {
+                "entry" => 1,
+                "case" => 2,
+                _ => return Err(wrong(format!("知らない表です: {name}（使えるのは [[entry]] と [[case]]）"))),
+            };
+            if !(double && from.skips(']') && from.skips(']')) {
+                return Err(wrong(format!("[[{name}]] と書いてください")));
+            }
+            all[now].push(vec![]);
+        } else {
+            let key = from.key().map_err(wrong)?;
+            from.blank();
+            if !from.skips('=') {
+                return Err(wrong(format!("{key} のあとに = がありません")));
+            }
+            from.blank();
+            let value = from.value().map_err(wrong)?;
+            let table = all[now].last_mut().expect("表は、見出しで足してある");
+            if table.iter().any(|(old, _)| *old == key) {
+                return Err(wrong(format!("{key} が 2 回書いてあります")));
+            }
+            table.push((key, value));
+        }
+        from.blank();
+        if !matches!(from.rest.peek(), None | Some('\n' | '#')) {
+            return Err(wrong("行の終わりに、余分な文字があります".into()));
+        }
+    }
+}
+
+fn get<'a>(table: &'a Table, key: &str) -> Option<&'a Value> {
+    table.iter().find(|(name, _)| name == key).map(|(_, value)| value)
+}
+fn text(table: &Table, key: &str) -> Result<Option<String>, String> {
+    match get(table, key) {
+        None => Ok(None),
+        Some(Value::Text(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(format!("{key} は文字列で書いてください")),
+    }
+}
+fn number(table: &Table, key: &str, or: f64) -> Result<f64, String> {
+    match get(table, key) {
+        None => Ok(or),
+        Some(Value::Number(n)) => Ok(*n),
+        Some(_) => Err(format!("{key} は数で書いてください")),
+    }
+}
+fn yes(table: &Table, key: &str, or: bool) -> Result<bool, String> {
+    match get(table, key) {
+        None => Ok(or),
+        Some(Value::Yes(yes)) => Ok(*yes),
+        Some(_) => Err(format!("{key} は true か false で書いてください")),
+    }
+}
+
+/// 名前の並び。抜けも重なりも許さない
+fn names(kind: &str, tables: &[Table]) -> Result<Vec<String>, String> {
+    let names: Vec<_> = tables.iter().map(|t| text(t, "name")).collect::<Result<_, _>>()?;
+    if names.iter().enumerate().any(|(i, name)| name.is_none() || names[..i].contains(name)) {
+        return Err(format!("[[{kind}]] の name が抜けているか、重なっています"));
+    }
+    Ok(names.into_iter().flatten().collect())
+}
+
+pub fn load(path: &Path) -> Result<Conf, String> {
+    let unreadable = |e: String| format!("{} を読めません（{e}）", path.display());
+    let text_of = std::fs::read_to_string(path).map_err(|e| unreadable(e.to_string()))?;
+    let [top, entries, cases] = parse(&text_of).map_err(unreadable)?;
+    let base = std::path::absolute(path).map_err(|e| unreadable(e.to_string()))?;
+    let base = base.parent().unwrap_or(Path::new("/")).to_path_buf();
+    if entries.is_empty() || yes(&entries[0], "broken", false)? {
+        return Err("先頭の [[entry]] は参照実装にしてください".into());
+    }
+    if cases.is_empty() {
+        return Err("[[case]] がありません".into());
+    }
+    let (entry_names, case_names) = (names("entry", &entries)?, names("case", &cases)?);
+
+    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, base, entries: vec![], cases: vec![] };
+    for (table, name) in entries.iter().zip(entry_names) {
+        let part = |part: &Value| if let Value::Text(part) = part { Some(part.clone()) } else { None };
+        let cmd = if let Some(Value::List(parts)) = get(table, "cmd") { parts.iter().map(part).collect() } else { None };
+        let cmd: Vec<String> = cmd.filter(|cmd: &Vec<String>| !cmd.is_empty()).ok_or(format!("{name} の cmd は配列で書いてください"))?;
+        out.entries.push(Entry { broken: yes(table, "broken", false)?, name, cmd });
+    }
+    for (table, name) in cases.iter().zip(case_names) {
+        let file = |key: &str| {
+            let Some(short) = text(table, key)? else { return Ok(None) };
+            let long = out.base.join(&short);
+            if long.is_file() { Ok(Some(long)) } else { Err(format!("{name} の {key} が見つかりません: {short}")) }
+        };
+        let (input, want) = (file("in")?, file("want")?);
+        out.cases.push(Case { input, want, time: yes(table, "time", true)?, name });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Value, parse};
+
+    #[test]
+    fn values() {
+        let text = "\u{feff}rounds = 1_1 # 回数\r\nmin_gain = 1.03\n'a b' = -2.5e1\n[[entry]]\nname = \"参照\\\"実装\\u3042\"\ncmd = [ # 途中の改行\n  \"./a\",\n  '{in}\\x', # 終わりの , も\n]\nbroken = true\n\n[[ entry ]]\n[[case]]\ntime=false";
+        let [top, entries, cases] = parse(text).unwrap();
+        assert_eq!(top[0], [("rounds".into(), Value::Number(11.0)), ("min_gain".into(), Value::Number(1.03)), ("a b".into(), Value::Number(-25.0))]);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0][0].1, Value::Text("参照\"実装あ".into()));
+        assert_eq!(entries[0][1].1, Value::List(vec![Value::Text("./a".into()), Value::Text("{in}\\x".into())]));
+        assert_eq!(cases[0], [("time".into(), Value::Yes(false))]);
+    }
+
+    /// 間違いは、行の番号と一緒に知らせる。黙って読み飛ばさない
+    #[test]
+    fn mistakes() {
+        for (text, line) in [
+            ("rounds = ", 1),
+            ("\nrounds 3", 2),
+            ("a = 1\na = 2", 2),
+            ("\n\n[entry]", 3),
+            ("[[entri]]", 1),
+            ("a = \"x", 1),
+            ("a = \"C:\\work\"", 1),
+            ("a = [1 2]", 1),
+            ("a = 1 b = 2", 1),
+            ("a = yes", 1),
+            ("a = \"\"\"x\"\"\"", 1),
+            ("a = 2026-12-25", 1),
+        ] {
+            let e = parse(text).expect_err(text);
+            assert!(e.starts_with(&format!("{line} 行目: ")), "{text:?} -> {e}");
+        }
+    }
+}

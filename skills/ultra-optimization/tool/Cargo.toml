@@ -1,0 +1,16 @@
+[package]
+name = "ultra"
+version = "1.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "Race fast code against a slow, correct reference"
+publish = false
+
+# このフォルダだけで完結させる。Rust のリポの中に置かれても、そのリポのワークスペースに入らない
+[workspace]
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+strip = true

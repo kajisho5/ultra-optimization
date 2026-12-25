@@ -1,0 +1,43 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # README に書いた一番古いバージョンで試験し、今のバージョンで警告を見る
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: rustup toolchain install 1.100.1 --profile minimal --component clippy
+      - name: ツールの警告
+        run: cargo +1.100.1 clippy --all-targets --manifest-path skills/ultra-optimization/tool/Cargo.toml -- -D warnings
+      - name: ツールの試験
+        run: cargo +1.88.0 test --manifest-path skills/ultra-optimization/tool/Cargo.toml
+      - name: SKILL.md の手順で入れる
+        run: |
+          cargo +1.88.0 install --locked --path skills/ultra-optimization/tool --target-dir "$RUNNER_TEMP/build" --root "$RUNNER_TEMP/ultra"
+          "$RUNNER_TEMP/ultra/bin/ultra" --version
+      - name: 絵が、描くコードと同じか
+        run: |
+          cargo +1.100.1 clippy --manifest-path brand/Cargo.toml -- -D warnings
+          cargo +1.88.0 run --release --manifest-path brand/Cargo.toml -- --check
