@@ -95,6 +95,8 @@ Any programming language will do, because the judge compares what programs write
 
 If your agent can run other agents, they can build the candidates at the same time: one change, one folder and one branch each. The [guide for that](skills/ultra-optimization/references/agents.md) covers what they would otherwise trip over, and one agent does all the merging.
 
+When a session runs out of ideas, the work goes on as a relay. A new session gets the code, the rules and the judge, and nothing else: no conversation, no notes, no numbers, not even the comments in the code. That way, it cannot inherit what the last one believed. It cannot approve its own work either. Somebody else does that, with inputs the runner has never seen. The [guide for the relay](skills/ultra-optimization/references/relay.md) also explains how to keep `unsafe` code in check, and why people should go on editing the slow version, not the fast one.
+
 ## The judge
 
 [`ultra race`](skills/ultra-optimization/tool/src/race.rs) runs every candidate on every case. The agent describes the race in a small file:
@@ -164,6 +166,7 @@ ultra ci ci.toml --all
 - **It looks at the content.** Dates and sizes do not count. Undo a change, and the old pass is good again.
 - **A forgotten file is the one real danger**, because the check would be skipped although it could fail. `--strict` runs every check in a folder that holds only the files you listed.
 - **The checks that failed last time run first**, then new ones, then the quick ones.
+- **What passed in the pull request does not run again on main.** If every file is the same after the merge, the workflow starts nothing, and a release does not have to wait for a free Mac.
 
 It works with any CI. For GitHub Actions, there is a [workflow to copy](skills/ultra-optimization/references/ci.md), and [this repository](.github/ci.toml) uses it as well.
 
@@ -194,6 +197,8 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 
 **Two races at once.** This was measured on 26 December, with Rust 1.101. A candidate that uses both cores was 1.79 times as fast as the reference. When a second race ran at the same time without waiting, both races called it no faster at all. With waiting, both got 1.79 and 1.80.
 
+**Two cheats.** These were planted on 26 December, with Rust 1.101. One program had memorized the answers to the five inputs in its race. It passed, and was called 154 times as fast as the reference. Three inputs it had not seen put it out. The other one read a few bytes past the end of its data. Every answer was right, in seven cases with 50 runs each, and it was 5.7 times as fast. Built with AddressSanitizer and entered in the same race, it stopped in six of the seven.
+
 **This repository's CI.** A pull request that changes only the documentation used to run every check, which took 26 seconds on Linux and 51 or more on Windows. With `ultra ci`, it takes 12 and 18. A change to the tool itself still runs everything that depends on it, so it takes as long as before.
 
 ## Requirements
@@ -207,6 +212,7 @@ The tool is tested on Linux, macOS and Windows. Memory is measured on Linux and 
 
 - **Evidence, not proof.** The judge compares answers on the cases it is given. For small functions, the skill suggests a proof tool such as [Kani](https://github.com/model-checking/kani).
 - **Repeatable programs only.** If the output depends on the clock, on chance or on the network, that has to be fixed first.
+- **The relay is new.** Its steps have been tried out, but not how much speed a second or third session adds.
 - **Timings vary.** A busy or virtual machine blurs small gains. The judge then reports no difference rather than a lucky win.
 
 ## Where the ideas come from
@@ -219,6 +225,8 @@ Four projects shaped the method. Only ideas were taken from them, no code.
 | [Blood](https://github.com/anomalyco/blood) | Measure before tuning, compare with a recorded baseline, and only ever tighten the limit. In CI, run what a change can affect, and everything when in doubt. |
 | [Trust](https://github.com/alabsystems/trust) | Separate what was proven from what was only checked. |
 | [whizzler](https://github.com/WhizzleWhizzle/whizzler) | Recognize earlier work by its content, and redo it at the slightest doubt. |
+
+The relay goes back to a developer's post on X about rewriting programs in Rust and Blood: a new session every time, only the code handed over, and somebody else to check that it still does the same.
 
 ## License
 

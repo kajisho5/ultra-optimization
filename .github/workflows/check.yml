@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # 前の合格を読む
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,7 +19,35 @@ defaults:
     shell: bash
 
 jobs:
+  # PR で全部の OS に合格した中身が、そのまま main に入っただけなら、走らせ直さない。
+  # 手で走らせ直したとき（2 回目以降）は、ここを飛ばして走らせる
+  same:
+    if: github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ github.event.head_commit.tree_id }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          at="repos/$GITHUB_REPOSITORY"
+          # 全部のファイルが同じで、合格した PR を探す。フォークからの PR は使わない
+          head=$(gh api "$at/actions/workflows/check.yml/runs?event=pull_request&status=success&per_page=100" --jq "
+            [.workflow_runs[] | select(.head_commit.tree_id == \"$TREE\" and .head_repository.full_name == \"$GITHUB_REPOSITORY\")][0].head_sha // empty") || true
+          # PR の検査は、main と合わせた中身で走る。直前の main が PR に全部入っていれば、合わせた中身も同じ
+          behind=$([ -z "$head" ] || gh api "$at/compare/$BEFORE...$head" --jq .behind_by) || true
+          if [ "$behind" = 0 ]; then
+            echo "PR で合格した中身（$head）と同じなので、走らせ直さない"
+            echo passed=true >> "$GITHUB_OUTPUT"
+          fi
+
   check:
+    needs: same
+    if: ${{ !cancelled() && needs.same.outputs.passed != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,28 +67,33 @@ jobs:
         if: steps.ultra.outputs.cache-hit != 'true'
         run: cargo install --locked --path skills/ultra-optimization/tool --target-dir "$RUNNER_TEMP/build"
 
-      # PR では、前に合格した検査を飛ばす。main に入ったら全部走らせて、記録を作り直す
-      - uses: actions/cache/restore@v6
-        with:
-          path: .ultra
-          key: passed-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: passed-${{ matrix.os }}-
+      # 合格の記録は中身で引くので、どのブランチで合格したものでも使える。フォークが作った記録は使わない
+      - name: 前の合格を取り出す
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-${{ matrix.os }}&per_page=100" --jq '
+            [.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty') || true
+          [ -z "$run" ] || gh run download "$run" --name "passed-${{ matrix.os }}" --dir .ultra || rm -rf .ultra
+      # PR では、前に合格した検査を飛ばす。main に、PR で確かめていない中身が入ったら、全部走らせる
       - name: 検査
         run: ultra ci .github/ci.toml ${{ github.event_name == 'push' && github.run_attempt == 1 && '--all' || '' }}
       - name: ホームページの検査
         if: runner.os == 'Linux'
         run: ultra ci .github/site.toml ${{ github.event_name == 'push' && github.run_attempt == 1 && '--all' || '' }}
-      - uses: actions/cache/save@v6
-        if: always()
+      - uses: actions/upload-artifact@v7
+        if: always() # 落ちたときも、通ったところまでを残す
         with:
+          name: passed-${{ matrix.os }}
           path: .ultra
-          key: passed-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          overwrite: true
 
-  # main に入って、3 つの OS の検査に全部合格したら、まだ出ていないバージョンだけをリリースする。
+  # main に入って、3 つの OS の検査に全部合格していたら、まだ出ていないバージョンだけをリリースする。
   # 次を出すときは、SKILL.md と tool/Cargo.toml などの番号を上げて（そろっているかは試験が見る）、CHANGELOG.md に書き足す
   release:
-    needs: check
-    if: github.event_name == 'push'
+    needs: [same, check]
+    if: ${{ !cancelled() && github.event_name == 'push' && (needs.same.outputs.passed == 'true' || needs.check.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
