@@ -28,7 +28,11 @@ fn race(at: &Path, entries: &[&str], cases: &[usize], more: &[&str]) -> Seen {
     for entry in entries {
         let kind = entry.trim_start_matches('!');
         conf += &format!("[[entry]]\nname = \"{kind}\"\ncmd = ['{}', '{kind}', '{{in}}', '{{out}}'", entrant.display());
-        conf += if kind == "keeps" || kind.starts_with("trusts") { ", '{cache}']\n" } else { "]\n" };
+        conf += match kind {
+            "keeps" | "trusts-time" | "trusts-file" => ", '{cache}']\n",
+            "spreads" | "drops" => ", '{threads}']\n",
+            _ => "]\n",
+        };
         conf += if entry.starts_with('!') { "broken = true\n" } else { "" };
     }
     for (i, long) in cases.iter().enumerate() {
@@ -89,6 +93,34 @@ fn stale_and_damaged_caches() {
     let at = folder("cache");
     let seen = race(&at, &["right", "keeps", "!trusts-time", "!trusts-file"], &[0, 100], &[]);
     seen.says(0, &["keeps: 正しい", "trusts-time: わざと壊した実装を見つけた（100 バイト: 0 バイト目を変えたのに、古い結果を使った）", "trusts-file: わざと壊した実装を見つけた（0 バイト: 保存データが切れたのに、そのまま使った）", "keeps（2回目）"]);
+}
+
+/// スレッドの数を変えると答えが変わる候補は、必ず見つける
+#[test]
+fn threads() {
+    let at = folder("threads");
+    let cores = std::thread::available_parallelism().unwrap().get();
+    // 100 も 4096 も 2 では割り切れるが、3 では余る
+    let seen = race(&at, &["right", "spreads", "!drops"], &[0, 100, 4096], &[]);
+    seen.says(0, &["spreads: 正しい", "drops: わざと壊した実装を見つけた（100 バイト: 3 スレッドの 1 回目で答えが変わった）", &format!("spreads（{cores} スレッド）")]);
+    assert_eq!(seen.out.contains("spreads（1 スレッド）"), cores > 1, "{}", seen.out);
+}
+
+/// 1 回目は正しくても、走らせるたびに答えが変わる候補は、計測中か --repeat で見つける
+#[test]
+fn answers_that_change() {
+    let at = folder("wavers");
+    // 答え合わせで 1 回、捨てる 1 回目で 1 回。7 回目は、計測の 5 往復目
+    let seen = race(&at, &["right", "wavers"], &[100], &["--rounds", "6", "--log", "log.jsonl"]);
+    seen.says(1, &["wavers: 正しい", "wavers: 失格  100 バイト: 計測の 5 往復目で、wavers の答えが変わった"]);
+    assert!(fs::read_to_string(at.join("log.jsonl")).unwrap().contains("\"disqualified\": [\"wavers\"]"));
+    race(&at, &["right", "wavers-soon"], &[100], &["--check"]).says(0, &["wavers-soon: 正しい"]);
+    race(&at, &["right", "wavers-soon"], &[100], &["--check", "--repeat", "4"]).says(1, &["wavers-soon: 失格 1 ケース  例 100 バイト: 3 回目で答えが変わった"]);
+
+    // 揺れているのが参照実装なら、そう知らせる
+    let at = folder("wavers-first");
+    fs::write(at.join("100.wavers"), "xxxxxx").unwrap();
+    race(&at, &["wavers", "right"], &[100], &["--check"]).says(1, &["wavers: 失格 1 ケース  例 100 バイト: 参照実装の答えが、走らせるたびに変わる"]);
 }
 
 #[test]

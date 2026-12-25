@@ -3,6 +3,7 @@
 use crate::conf::Entry;
 use crate::hash::sha256;
 use crate::misuse;
+use crate::quiet::{HELD, code};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -59,23 +60,37 @@ pub fn digest(path: &Path) -> [u8; 32] {
     File::open(path).and_then(sha256).unwrap_or_else(|e| misuse(&format!("{} を読めません（{e}）", path.display())))
 }
 
-/// 1 回走らせる。`warm` が偽なら、キャッシュ用のフォルダを空にしてから走らせる
-pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, timeout: Option<f64>, warm: bool) -> Outcome {
+/// 走らせ方
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Way {
+    /// 偽なら、キャッシュ用のフォルダを空にしてから走らせる
+    pub warm: bool,
+    /// `{threads}` に渡す数
+    pub threads: usize,
+}
+
+/// 起動するファイルの場所。区切りを含む名前は `base` から見た位置、含まない名前は PATH から探す
+pub fn program(base: &Path, name: &str) -> PathBuf {
+    let path = PathBuf::from(name);
+    if name.contains(['/', std::path::MAIN_SEPARATOR]) { std::path::absolute(base.join(&path)).unwrap_or(path) } else { path }
+}
+
+/// 1 回走らせる
+pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, timeout: Option<f64>, way: Way) -> Outcome {
     let (out, cache, stdout, stderr) = (scratch.at("out"), scratch.at("cache"), scratch.at("stdout"), scratch.at("stderr"));
     let _ = fs::remove_file(&out);
-    if entry.reuses() && !warm {
+    if entry.reuses() && !way.warm {
         let _ = fs::remove_dir_all(&cache);
         let _ = fs::create_dir(&cache);
     }
     let text = |path: &Path| path.to_string_lossy().into_owned();
     let input = input.map_or(String::new(), text);
-    let mut cmd: Vec<String> = entry.cmd.iter().map(|part| part.replace("{in}", &input).replace("{out}", &text(&out)).replace("{cache}", &text(&cache))).collect();
-    if cmd[0].contains(['/', std::path::MAIN_SEPARATOR]) {
-        cmd[0] = std::path::absolute(base.join(&cmd[0])).map_or(cmd[0].clone(), |path| text(&path));
-    }
+    let (out_text, cache, threads) = (text(&out), text(&cache), way.threads.to_string());
+    let fill = |part: &String| part.replace("{in}", &input).replace("{out}", &out_text).replace("{cache}", &cache).replace("{threads}", &threads);
+    let cmd: Vec<String> = entry.cmd.iter().map(fill).collect();
     let file = |path: &Path| File::create(path).unwrap_or_else(|e| misuse(&format!("{} に書けません（{e}）", path.display())));
-    let mut command = Command::new(&cmd[0]);
-    command.args(&cmd[1..]).current_dir(base).stdin(Stdio::null()).stdout(file(&stdout)).stderr(file(&stderr));
+    let mut command = Command::new(program(base, &cmd[0]));
+    command.args(&cmd[1..]).current_dir(base).env(HELD, "1").stdin(Stdio::null()).stdout(file(&stdout)).stderr(file(&stderr));
 
     let start = Instant::now();
     let child = command.spawn().unwrap_or_else(|e| misuse(&format!("設定の誤り: {} を起動できません（{e}）", entry.name)));
@@ -93,15 +108,6 @@ pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, 
     let error = String::from_utf8_lossy(&error).trim().lines().next().map(String::from);
     let body = digest(if out.is_file() { &out } else { &stdout });
     Outcome { answer: Answer::Done { code: code(status), body }, seconds, memory, error }
-}
-
-/// 終了コード。シグナルで止まったときは、その番号に - を付ける
-fn code(status: ExitStatus) -> i32 {
-    #[cfg(unix)]
-    if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
-        return -signal;
-    }
-    status.code().unwrap_or(-1)
 }
 
 /// `limit` 秒まで待つ。過ぎたら止めて、None を返す

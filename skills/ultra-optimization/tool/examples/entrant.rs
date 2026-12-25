@@ -1,6 +1,6 @@
 //! 試験で競わせる小さな候補。どれも「入力に、0〜255 のバイトがそれぞれ何回出るか」を書き出す
 //!
-//! 使い方: entrant 種類 入力 出力 [キャッシュのフォルダ]
+//! 使い方: entrant 種類 入力 出力 [キャッシュのフォルダか、スレッドの数]
 
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
@@ -9,6 +9,16 @@ use std::{env, fs, hint, process, thread};
 fn count(data: &[u8]) -> String {
     let mut all = [0u64; 256];
     data.iter().for_each(|&b| all[usize::from(b)] += 1);
+    all.map(|n| format!("{n}\n")).concat()
+}
+/// `threads` 本に分けて数える。`tail` が偽なら、割り切れなかった残りを忘れる
+fn spread(data: &[u8], threads: usize, tail: bool) -> String {
+    let each = data.len() / threads;
+    let all = thread::scope(|s| {
+        let part = |i: usize| &data[i * each..if tail && i + 1 == threads { data.len() } else { (i + 1) * each }];
+        let hands: Vec<_> = (0..threads).map(|i| s.spawn(move || part(i).iter().fold([0u64; 256], |mut all, &b| (all[usize::from(b)] += 1, all).1))).collect();
+        hands.into_iter().map(|h| h.join().unwrap()).fold([0u64; 256], |mut all, one| (all.iter_mut().zip(one).for_each(|(a, b)| *a += b), all).1)
+    });
     all.map(|n| format!("{n}\n")).concat()
 }
 fn sum(data: &[u8]) -> String {
@@ -33,6 +43,16 @@ fn main() {
         "exits" if data.is_empty() => process::exit(3),
         "exits" => {}
         "stdout" => return print!("{answer}"),
+        "spreads" | "drops" => answer = spread(&data, args[3].parse().unwrap(), kind == "spreads"),
+        // 走るたびに、入力の隣のファイルに 1 文字足す。7 回目と 5 回目だけ、答えを間違える
+        "wavers" | "wavers-soon" => {
+            let count = input.with_extension(kind);
+            let times = fs::read(&count).map_or(0, |old| old.len()) + 1;
+            fs::write(count, "x".repeat(times)).unwrap();
+            if times == if kind == "wavers" { 7 } else { 5 } {
+                answer.push('!');
+            }
+        }
         // 前の答えを使い回す 3 つ。trusts-time は入力の中身を、trusts-file は保存した答えを、確かめない
         "keeps" | "trusts-time" | "trusts-file" => {
             let about = fs::metadata(input).unwrap();

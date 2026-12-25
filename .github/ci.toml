@@ -1,0 +1,26 @@
+# このリポの検査。前に合格した時から何も変わっていないものは飛ばす（ultra ci .github/ci.toml）。
+# files を変えたら、--strict で書き忘れがないか確かめる
+
+[[check]]
+name = "ツールの試験"
+before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal"]]  # README に書いた、一番古いバージョン
+cmd = ["cargo", "+1.89.0", "test", "--manifest-path", "skills/ultra-optimization/tool/Cargo.toml"]
+files = ["skills/ultra-optimization/tool", "skills/ultra-optimization/references"]
+
+[[check]]
+name = "ツールの警告"
+before = [["rustup", "toolchain", "install", "1.100.1", "--profile", "minimal", "--component", "clippy"]]
+cmd = ["cargo", "+1.100.1", "clippy", "--all-targets", "--manifest-path", "skills/ultra-optimization/tool/Cargo.toml", "--", "-D", "warnings"]
+files = ["skills/ultra-optimization/tool", "skills/ultra-optimization/references"]
+
+[[check]]
+name = "絵がコードと同じか"
+before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal"]]
+cmd = ["cargo", "+1.89.0", "run", "--release", "--manifest-path", "brand/Cargo.toml", "--", "--check"]
+files = ["brand", "docs/images"]
+
+[[check]]
+name = "絵のコードの警告"
+before = [["rustup", "toolchain", "install", "1.100.1", "--profile", "minimal", "--component", "clippy"]]
+cmd = ["cargo", "+1.100.1", "clippy", "--manifest-path", "brand/Cargo.toml", "--", "-D", "warnings"]
+files = ["brand"]
