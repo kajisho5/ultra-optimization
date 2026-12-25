@@ -193,6 +193,8 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 
 **Two races at once.** This was measured on 26 December, with Rust 1.101. A candidate that uses both cores was 1.79 times as fast as the reference. When a second race ran at the same time without waiting, both races called it no faster at all. With waiting, both got 1.79 and 1.80.
 
+**This repository's CI.** A pull request that changes only the documentation used to run every check, which took 26 seconds on Linux and 51 or more on Windows. With `ultra ci`, it takes 12 and 18. A change to the tool itself still runs everything that depends on it, so it takes as long as before.
+
 ## Requirements
 
 - A coding agent that reads Agent Skills and can run commands. So far, the skill has been used with Claude.
