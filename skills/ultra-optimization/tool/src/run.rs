@@ -37,10 +37,12 @@ pub struct Outcome {
 /// 一時フォルダ。使い終わったら消す
 pub struct Scratch(PathBuf);
 impl Scratch {
+    /// メモリの上のディスクがあれば使う。読み書きの速さが、測定に混ざりにくい
     pub fn new() -> Self {
-        // メモリの上のディスクがあれば使う。読み書きの速さが、測定に混ざりにくい
         let shm = Path::new("/dev/shm");
-        let root = if shm.is_dir() { shm.to_path_buf() } else { std::env::temp_dir() };
+        Self::on(if shm.is_dir() { shm.to_path_buf() } else { std::env::temp_dir() })
+    }
+    pub fn on(root: PathBuf) -> Self {
         let when = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_nanos());
         let path = root.join(format!("ultra-{}-{when}", std::process::id()));
         fs::create_dir(&path).unwrap_or_else(|e| misuse(&format!("一時フォルダを作れません: {}（{e}）", path.display())));

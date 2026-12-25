@@ -305,7 +305,8 @@ pub fn main(mut args: Vec<String>) -> u8 {
         if let Err(why) = key {
             say!("（{why}ので、合格しても記録しない）");
         }
-        let scratch = strict.then(Scratch::new);
+        // 中でビルドもするので、メモリの上ではなく、ふつうの一時フォルダに置く
+        let scratch = strict.then(|| Scratch::on(std::env::temp_dir()));
         let at = scratch.as_ref().map_or(root.clone(), |s| s.at("only"));
         if strict && let Err(e) = copy(&root, files, &at) {
             misuse(&format!("一時フォルダに写せません（{e}）"));
