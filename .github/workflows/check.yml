@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # main では、リリースの途中で止めない
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -27,12 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # 検査を走らせる ultra。同じバージョンなら、前に作ったものを使う
+      # 検査を走らせる ultra。コードが同じなら、前に作ったものを使う
       - uses: actions/cache@v6
         id: ultra
         with:
           path: ~/.cargo/bin/ultra*
-          key: ultra-1.2.0-${{ matrix.os }}
+          key: ultra-${{ matrix.os }}-${{ hashFiles('skills/ultra-optimization/tool/**') }}
       - name: ultra を用意する
         if: steps.ultra.outputs.cache-hit != 'true'
         run: cargo install --locked --path skills/ultra-optimization/tool --target-dir "$RUNNER_TEMP/build"
@@ -53,3 +54,28 @@ jobs:
         with:
           path: .ultra
           key: passed-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # main に入って、3 つの OS の検査に全部合格したら、まだ出ていないバージョンだけをリリースする。
+  # 次を出すときは、SKILL.md と tool/Cargo.toml などの番号を上げて（そろっているかは試験が見る）、CHANGELOG.md に書き足す
+  release:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: まだ出ていないバージョンなら、リリースする
+        run: |
+          version=$(sed -n 's/^  version: "\(.*\)"$/\1/p' skills/ultra-optimization/SKILL.md)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version は、もう出ています"
+            exit
+          fi
+          awk -v head="## $version" '/^## / { on = $0 == head; next } on' CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "CHANGELOG.md に「## $version」がありません"; exit 1; }
+          git archive --format=zip --prefix=ultra-optimization/ -o ultra-optimization.skill HEAD:skills/ultra-optimization
+          gh release create "v$version" ultra-optimization.skill --target "$GITHUB_SHA" --title "v$version" --notes-file notes.md

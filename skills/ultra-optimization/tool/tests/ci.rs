@@ -190,7 +190,7 @@ fn preparation() {
     let me = env!("CARGO_BIN_EXE_ultra");
     let more = |cmd: &str| format!("files = [\"src\"]\nbefore = [['{me}', '{cmd}']]");
     repo.checks(&[check("a", "right", "src/a.txt", &more("--version")), check("b", "right", "src/b.txt", &more("--version"))]);
-    let count = |(code, out): (i32, String)| (code, out.lines().filter(|l| l.starts_with("ultra 1")).count());
+    let count = |(code, out): (i32, String)| (code, out.lines().filter(|l| *l == concat!("ultra ", env!("CARGO_PKG_VERSION"))).count());
     assert_eq!(count(repo.ultra(&[], &[])), (0, 1));
     assert_eq!(count(repo.ultra(&[], &[])), (0, 0));
     repo.checks(&[check("a", "right", "src/a.txt", &more("no-such-command"))]);

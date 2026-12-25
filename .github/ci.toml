@@ -7,6 +7,8 @@ before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "
 cmd = ["cargo", "+1.89.0", "test", "--manifest-path", "skills/ultra-optimization/tool/Cargo.toml"]
 files = [
   "skills/ultra-optimization/tool",
+  "skills/ultra-optimization/SKILL.md",
+  "skills/ultra-optimization/references/ci.md",
   "skills/ultra-optimization/references/classics.md",
   "skills/ultra-optimization/references/modern.md",
   "skills/ultra-optimization/references/patterns.md",
@@ -18,6 +20,8 @@ before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "
 cmd = ["cargo", "+1.89.0", "clippy", "--all-targets", "--manifest-path", "skills/ultra-optimization/tool/Cargo.toml", "--", "-D", "warnings"]
 files = [
   "skills/ultra-optimization/tool",
+  "skills/ultra-optimization/SKILL.md",
+  "skills/ultra-optimization/references/ci.md",
   "skills/ultra-optimization/references/classics.md",
   "skills/ultra-optimization/references/modern.md",
   "skills/ultra-optimization/references/patterns.md",
