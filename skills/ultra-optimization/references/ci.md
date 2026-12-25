@@ -27,7 +27,7 @@ steps:
     id: ultra
     with:
       path: ~/.cargo/bin/ultra*
-      key: ultra-1.2.0-${{ runner.os }}-${{ runner.arch }}
+      key: ultra-0.1.0-${{ runner.os }}-${{ runner.arch }}
   - if: steps.ultra.outputs.cache-hit != 'true'
     run: cargo install --locked --git https://github.com/kajisho5/ultra-optimization --rev <コミット> ultra
 

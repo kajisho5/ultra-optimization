@@ -4,7 +4,7 @@ description: プログラムを、答えを1つも変えずに限界まで速く
 license: MIT
 compatibility: 付属のツール ultra のビルドに Rust 1.89 以上（cargo）が必要。外部ライブラリは使わない。
 metadata:
-  version: "1.2.0"
+  version: "0.1.0"
 ---
 
 # ultra-optimization
@@ -13,7 +13,7 @@ metadata:
 
 ## 0. ツールを入れる
 
-判定と資料の検索は、付属のコマンド `ultra` でする。`ultra --version` が `ultra 1.2.0` と答えなければ、このスキルのフォルダの `tool` から入れる。10秒ほどで終わる。
+判定と資料の検索は、付属のコマンド `ultra` でする。`ultra --version` が `ultra 0.1.0` と答えなければ、このスキルのフォルダの `tool` から入れる。10秒ほどで終わる。
 
 ```bash
 cargo install --locked --path <このスキルのフォルダ>/tool --target-dir <一時フォルダ>
