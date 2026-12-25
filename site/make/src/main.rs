@@ -3,10 +3,11 @@
 //!   cargo run --release --manifest-path site/make/Cargo.toml
 //!
 //! target/site/ に、index.html と、リンクを貼ったときに出る絵（social-preview.png）を書く。重くなりすぎたら失敗する。
-//! 要るもの：Rust の wasm32-unknown-unknown、wasm-opt（npm install --global binaryen@134.0.0）、Node.js、gzip
+//! 要るもの：Rust の wasm32-unknown-unknown、wasm-opt（npm install --global binaryen@134.0.0）、Node.js、gzip。
+//! 作ったページを Chrome で開いて確かめるのは、試験（cargo test。tests/scroll.rs）のほう
 //!
 //! page.html の {{…}} は、次のものに置き換わる
-//!   {{page.js}}     そのファイルの中身。page.css、line.vert、line.frag も同じ。コメントと、なくてもよい空白は落とす
+//!   {{page.js}}     そのファイルの中身。page.css、line.vert、line.frag も同じ。コメントと、なくてもよい空白は落とす。page.js の変数の名前は縮める
 //!   {{h:文}}        ロゴと同じ書体の見出し。読み上げと検索のために、本物の文字も残す
 //!   {{mark}}        印
 //!   {{letters:字}}  見出しに使った文字の形。page.js だけが使う字は、ここに書いておく
@@ -89,27 +90,87 @@ fn mark() -> String {
     format!("<svg class=\"mark\" viewBox=\"0 0 236 154\" stroke=\"currentColor\" aria-hidden=\"true\">{}{}</svg>", bar(high / 2.0, |_| 1.0), bar(high * 1.5 + 30.0, left))
 }
 
-/// JavaScript と GLSL から、コメントと、なくても意味の変わらない空白を落とす。
+/// JavaScript と GLSL を、語と記号に分ける。コメントと空白は捨てる。
 /// 文を必ず `;` で終えること、正規表現と、` の中の ` を使わないことが前提
-fn code(text: &str) -> String {
-    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
-    let (mut out, mut rest) = (String::new(), text.trim_start());
+fn tokens(text: &str) -> Vec<&str> {
+    let (mut all, mut rest) = (Vec::new(), text.trim_start());
     while let Some(c) = rest.chars().next() {
         if rest.starts_with("//") {
             rest = rest.split_once('\n').map_or("", |(_, after)| after).trim_start();
-        } else if c.is_whitespace() {
-            rest = rest.trim_start();
-            let (before, after) = (out.chars().last(), rest.chars().next());
-            if word(before) && word(after) || before == after && matches!(after, Some('+' | '-')) {
-                out.push(' ');
-            }
-        } else {
-            let size = if matches!(c, '\'' | '"' | '`') { rest[1..].find(c).expect("閉じていない文字列") + 2 } else { c.len_utf8() };
-            out += &rest[..size];
-            rest = &rest[size..];
+            continue;
         }
+        let size = match c {
+            '\'' | '"' | '`' => rest[1..].find(c).expect("閉じていない文字列") + 2,
+            _ if word(c) => rest.find(|c| !word(c)).unwrap_or(rest.len()),
+            _ => ["...", "=>", "++", "--"].into_iter().find(|sign| rest.starts_with(sign)).map_or(c.len_utf8(), str::len),
+        };
+        all.push(&rest[..size]);
+        rest = rest[size..].trim_start();
+    }
+    all
+}
+fn word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '$'
+}
+/// 分けたものを並べ直す。空白は、ないと意味が変わる所にだけ入れる
+fn join(all: &[&str]) -> String {
+    let mut out = String::new();
+    for one in all {
+        let (before, after) = (out.chars().last().unwrap_or(' '), one.chars().next().unwrap_or(' '));
+        if word(before) && word(after) || before == after && matches!(after, '+' | '-') {
+            out.push(' ');
+        }
+        out += one;
     }
     out
+}
+
+/// JavaScript の変数の名前を、1〜2 文字に縮める。縮めるのは、const・let・=> で作った名前だけ。
+/// `.` の後ろと `名前:` は、ブラウザーやほかの所と約束した名前なので触らない。文字列の中も見ないので、` の中で ${ は使わない
+fn short(all: &[&str]) -> String {
+    assert!(!all.iter().any(|one| one.starts_with('`') && one.contains("${")), "` の中で ${{ は使えません");
+    let is_name = |one: &str| one.starts_with(|c: char| word(c) && !c.is_ascii_digit());
+    let mut made = BTreeSet::new();
+    for (i, &one) in all.iter().enumerate() {
+        if matches!(one, "const" | "let") {
+            // 名前が来るのは、= の左だけ。右に入ったら、次の , まで飛ばす
+            let (mut deep, mut left) = (0, true);
+            for &next in &all[i + 1..] {
+                match next {
+                    "(" | "[" | "{" => deep += 1,
+                    ")" | "]" | "}" => deep -= 1,
+                    "=" if deep == 0 => left = false,
+                    "," if deep == 0 => left = true,
+                    _ if left && next != "of" && is_name(next) => _ = made.insert(next),
+                    _ => {}
+                }
+                if deep < 0 || deep == 0 && matches!(next, ";" | "of") {
+                    break;
+                }
+            }
+        } else if one == "=>" {
+            // 左にあるのは、名前 1 つか、( … )
+            let mut deep = 0;
+            for &before in all[..i].iter().rev() {
+                deep += i32::from(before == ")") - i32::from(before == "(");
+                if is_name(before) {
+                    made.insert(before);
+                }
+                if deep == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    let change = |i: usize| made.contains(all[i]) && all[i - 1] != "." && !(matches!(all[i - 1], "{" | ",") && all[i + 1] == ":");
+    let mut order: Vec<(usize, &str)> = made.iter().map(|&name| ((0..all.len()).filter(|&i| all[i] == name && change(i)).count(), name)).collect();
+    order.sort_by(|a, b| b.cmp(a));
+    // よく使う名前から、a、b、c … Z、a0、b0 …
+    let letters = || ('a'..='z').chain('A'..='Z');
+    let new = letters().map(String::from).chain((0..10).flat_map(|n| letters().map(move |c| format!("{c}{n}"))));
+    let new: Vec<(&str, String)> = order.iter().map(|one| one.1).zip(new.filter(|new| made.contains(new.as_str()) || !all.contains(&new.as_str()))).collect();
+    let all: Vec<&str> = (0..all.len()).map(|i| if change(i) { &new.iter().find(|one| one.0 == all[i]).expect("名前が足りません").1 } else { all[i] }).collect();
+    join(&all)
 }
 /// CSS から、コメントと、なくても意味の変わらない空白を落とす
 fn css(text: &str) -> String {
@@ -168,14 +229,14 @@ fn main() -> ExitCode {
         _ => match what {
             "mark" => Some(mark()),
             "page.css" => Some(css(&read(what))),
-            "page.js" => Some(code(&read(what))),
+            "page.js" => Some(short(&tokens(&read(what)))),
             _ => None,
         },
     });
     let draw = wasm();
     let page = fill(&page, |what| match what {
         "wasm" => Some(draw.clone()),
-        "line.vert" | "line.frag" => Some(code(&read(what))),
+        "line.vert" | "line.frag" => Some(join(&tokens(&read(what)))),
         _ if what.starts_with("letters:") => Some(shapes(&used)),
         "kb" => None,
         _ => panic!("{{{{{what}}}}} を知りません"),
@@ -210,4 +271,22 @@ fn fill(page: &str, mut with: impl FnMut(&str) -> Option<String>) -> String {
         rest = after;
     }
     out + rest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spaces_stay_only_where_they_matter() {
+        let text = "// 消える\nlet n = 1; // 消える\nif (a + +b) i++;\nreturn 'x  y // z';";
+        assert_eq!(join(&tokens(text)), "let n=1;if(a+ +b)i++;return'x  y // z';");
+    }
+
+    #[test]
+    fn only_our_own_names_get_short() {
+        // 同じ名前でも、. の後ろ、名前:、文字列の中は、そのまま残る。よそで使っている b は、新しい名前に選ばない
+        let text = "const size = 2, now = f => f.size + size; for (const [one, two] of all) go({now: () => one ? two : size}, 'size'); run(...[now], b);";
+        assert_eq!(short(&tokens(text)), "const a=2,e=f=>f.size+a;for(const[d,c]of all)go({now:()=>d?c:a},'size');run(...[e],b);");
+    }
 }

@@ -1,4 +1,4 @@
-# ホームページの検査（ultra ci .github/site.toml）。Binaryen を入れて Linux で作るので、ほかの検査とは分けてある
+# ホームページの検査（ultra ci .github/site.toml）。Binaryen と Chrome を使って Linux で作るので、ほかの検査とは分けてある
 
 [[check]]
 name = "競走の答え"
@@ -15,14 +15,14 @@ files = ["site/draw"]
 [[check]]
 name = "まとめる処理の警告"
 before = [["rustup", "toolchain", "install", "1.101.0", "--profile", "minimal", "--component", "clippy", "--target", "wasm32-unknown-unknown"]]
-cmd = ["cargo", "+1.101.0", "clippy", "--manifest-path", "site/make/Cargo.toml", "--", "-D", "warnings"]
+cmd = ["cargo", "+1.101.0", "clippy", "--all-targets", "--manifest-path", "site/make/Cargo.toml", "--", "-D", "warnings"]
 files = ["site/make", "brand/Cargo.toml", "brand/src"]
 
 [[check]]
-name = "ホームページを作って、重さを見る"
+name = "ホームページを作って、重さと、送ったときのずれを見る"
 before = [
   ["rustup", "toolchain", "install", "1.101.0", "--profile", "minimal", "--component", "clippy", "--target", "wasm32-unknown-unknown"],
   ["npm", "install", "--global", "--no-fund", "--no-audit", "binaryen@134.0.0"],
 ]
-cmd = ["cargo", "+1.101.0", "run", "--release", "--manifest-path", "site/make/Cargo.toml"]
+cmd = ["cargo", "+1.101.0", "test", "--release", "--manifest-path", "site/make/Cargo.toml"]
 files = ["site", "brand/Cargo.toml", "brand/src", "brand/social-preview.png"]
