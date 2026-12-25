@@ -43,7 +43,7 @@ Claude Code の Agent なら `isolation: worktree` でも分かれる。ただ�
 ## 合流は、親が1人でする
 
 1. 全員が終わるのを待つ。途中の数字は、`ultra busy` を通していない仕事と重なっているかもしれないので、目安にとどめる
-2. 全候補を1つの `race.toml` に並べ（`cmd = ["../work-v3/target/release/app", …]`）、1回の `ultra race` で測り直す
+2. 全候補を1つの `race.toml` に並べ（`cmd = ["../work-v3/target/release/app", …]`）、担当に見せていない入力を足して、1回の `ultra race` で測り直す（足し方は [relay.md](relay.md)）
 3. 一番速いものを取り込み、新しい1位にする
 4. 残りの勝者を1つずつ、新しい1位に載せて（`git cherry-pick`）測る。別々に速かった変更も、合わせると差なしになることがある。差なしなら捨てる
 5. 使い終わったフォルダとブランチを消す（`git worktree remove`、`git branch -d`）

@@ -20,33 +20,84 @@
 
 ## GitHub Actions
 
-```yaml
-steps:
-  - uses: actions/checkout@v7
-  - uses: actions/cache@v6
-    id: ultra
-    with:
-      path: ~/.cargo/bin/ultra*
-      key: ultra-0.1.0-${{ runner.os }}-${{ runner.arch }}
-  - if: steps.ultra.outputs.cache-hit != 'true'
-    run: cargo install --locked --git https://github.com/kajisho5/ultra-optimization --rev <コミット> ultra
+`check.yml` として置く。別の名前にするなら、`same` の中のファイル名も直す。
 
-  - uses: actions/cache/restore@v6
-    with:
-      path: .ultra
-      key: passed-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-      restore-keys: passed-${{ runner.os }}-
-  - run: ultra ci ci.toml ${{ github.event_name == 'push' && github.run_attempt == 1 && '--all' || '' }}
-  - uses: actions/cache/save@v6
-    if: always()   # 落ちたときも、通ったところまでを残す
-    with:
-      path: .ultra
-      key: passed-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read   # 前の合格を読む
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  same:   # PR で合格した中身が、そのまま main に入っただけなら、走らせ直さない
+    if: github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ github.event.head_commit.tree_id }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          at="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$at/actions/workflows/check.yml/runs?event=pull_request&status=success&per_page=100" --jq "
+            [.workflow_runs[] | select(.head_commit.tree_id == \"$TREE\" and .head_repository.full_name == \"$GITHUB_REPOSITORY\")][0].head_sha // empty") || true
+          # 直前の main が PR に全部入っていれば、PR の検査が見た中身と同じ
+          behind=$([ -z "$head" ] || gh api "$at/compare/$BEFORE...$head" --jq .behind_by) || true
+          [ "$behind" != 0 ] || echo passed=true >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: same
+    if: ${{ !cancelled() && needs.same.outputs.passed != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: ultra
+        with:
+          path: ~/.cargo/bin/ultra*
+          key: ultra-0.2.0-${{ runner.os }}-${{ runner.arch }}
+      - if: steps.ultra.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/kajisho5/ultra-optimization --rev <コミット> ultra
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-${{ matrix.os }}&per_page=100" --jq '
+            [.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty') || true
+          [ -z "$run" ] || gh run download "$run" --name "passed-${{ matrix.os }}" --dir .ultra || rm -rf .ultra
+      - run: ultra ci ci.toml ${{ github.event_name == 'push' && github.run_attempt == 1 && '--all' || '' }}
+      - uses: actions/upload-artifact@v7
+        if: always()   # 落ちたときも、通ったところまでを残す
+        with:
+          name: passed-${{ matrix.os }}
+          path: .ultra
+          include-hidden-files: true
+          overwrite: true
 ```
 
-- PR は、前回までの合格を使う。main に入ったとき（`push`）は `--all` で全部走らせ、記録を作り直す。`files` の書き忘れや、環境の変化は、ここで見つかる
-- PR が書いた記録は、その PR からしか読めない。main の記録は、どの PR からも読める（[GitHub の決まり](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)）。知らない人の PR が、main の合格を作ることはできない
-- 7日使われなかった記録は GitHub が消す。消えても、走らせ直すだけで困らない
+- **PR では**、変わった検査と、前に通らなかった検査だけを走らせる。
+- **main では**、PR で合格した中身と1バイトも違わなければ、何も走らせない。違うとき（直接 push した、ほかの PR が先に入った）は、`--all` で全部走らせる。
+- 中身が同じかどうかは、git のツリー（全部のファイルから作ったハッシュ）で見る。ワークフローと `ci.toml` も入っているので、検査の決め方を変えたときも走る。GitHub が答えないときは、全部走らせる。
+- 検査の後に続く仕事（リリース、公開）は、`needs: [same, check]` と `if: ${{ !cancelled() && (needs.same.outputs.passed == 'true' || needs.check.result == 'success') }}` で始める。
+- 記録は `actions/cache` ではなく artifact に置く。キャッシュだと、PR が書いたものは、ほかの PR からも main からも読めない（[GitHub の決まり](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)）。中身で作ったキーなので、どのブランチの合格を使っても間違えない。
+- フォークからの PR が作った記録と合格は使わない。知らない人が、合格を偽れないようにするため。
+- 記録は90日で消える。消えても、走らせ直すだけで困らない。
+- `--all` を走らせる機会は減る。機械の更新などで通らなくなるのも見張りたいなら、週に1回、`--all` で走らせる。
 
 手元やエージェントの作業中も、同じ `ultra ci ci.toml` を使う。速さの計測が走っている間は待つ。
 
@@ -79,6 +130,8 @@ GitHub Actions での1回の時間（仕事の始まりから終わりまで）�
 | Ubuntu | 26 秒 | **12 秒** | 30 秒 |
 | macOS | 37〜51 秒 | **11 秒** | 46 秒 |
 | Windows | 51〜55 秒 | **18 秒** | 51 秒 |
+
+**機械の順番待ちは、検査を飛ばしても消えない。** 同じ日の PR で、Mac の機械が空くまで18分待ち、検査は56秒で終わった。main でもう一度始めると、同じ待ちがまた起きる。同じ中身なら仕事ごと始めないほうがよい。
 
 検査の大半に関わるファイルを直したときは速くならない。ultra を初めて用意する回は、さらに 16〜34 秒かかる。効くのは、直した所に関わらない検査が多いリポと、落ちた後の走らせ直し。試験が1つ落ちたときは、次の回にその試験が最初に走り、通っていた絵の検査は飛んだ。
 

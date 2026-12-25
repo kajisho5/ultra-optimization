@@ -7,6 +7,23 @@
 - 元の Python・Node のコードを参照実装にし、Rust の実行ファイルを候補として競わせる。文字の扱い（大文字小文字、改行、壊れた UTF-8）、整数のあふれ、実数の丸め、並べ替えの同点の順をケースに入れる。言語で答えがずれやすい
 - 起動の時間も数字に入る。短い仕事を何度も呼ぶ使い方なら、その呼び方のまま測る
 
+## 1往復を短くする
+
+直してから判定が出るまでの時間で、試せる案の数が決まる。始める前に1往復を測り、一番長い所を縮める。
+
+- 型の間違いは、先に `cargo check` で見つける
+- 正しさだけを見る間は、変わった所だけを作り直す設定でビルドする。速さを測るときと、採用を決める `--check` は、必ず本番の設定で作り直す
+
+```bash
+CARGO_TARGET_DIR=target/try cargo build --release \
+  --config profile.release.incremental=true --config profile.release.codegen-units=256
+```
+
+- 通った検査は `ultra ci` で飛ばす（[ci.md](ci.md)）
+- 既にあるツールも試す：ビルドの結果を使い回す [sccache](https://github.com/mozilla/sccache)、テストを並べて走らせる [cargo-nextest](https://nexte.st)、リンクが速い [mold](https://github.com/rui314/mold)。入れる前と後を測り、短くならなければ外す
+
+7万行の Rust で1か所を直したあとの実測（2026-12-26、2スレッドの仮想マシン、Rust 1.101.0、各3回）：本番の設定は 24〜25 秒、上の設定は 2.0〜2.1 秒、`cargo check` は 0.4〜0.5 秒。上の設定は、最初の1回だけ 48 秒が 77 秒に延びる。
+
 ## ビルド設定を、ファイルを変えずに試す
 
 設定も1つの候補として扱う。出力先を分けると、並べて走らせられる。
@@ -66,6 +83,20 @@ v3 は `unsafe` なしで、C言語の本家との比が 1.01 と 0.94。
 - 表は、メモリに並んでいる順に触る。同じ合計でも、4096×4096 の表を横の順に足すと 3〜8 ミリ秒、縦の順だと 108〜122 ミリ秒だった
 - 重い処理の前に件数を減らす。100万件から1%を選んで並べる仕事は、選んでから並べると、並べてから選ぶより 27〜33倍速かった
 - 並列化は `std::thread::scope`。境目の決め方と、答えが変わる不具合の見つけ方は [parallel.md](parallel.md)
+
+## unsafe を使うとき
+
+答えが全部合っていても、決められた場所の外を読み書きしていることがある。AddressSanitizer（外に触ったら止める仕組み）を付けて作った同じコードを、もう1つの候補として判定に並べる。
+
+```bash
+rustup toolchain install nightly
+RUSTFLAGS=-Zsanitizer=address CARGO_TARGET_DIR=target/asan \
+  cargo +nightly build --release --target "$(rustc -vV | sed -n 's/^host: //p')"
+```
+
+- できた `target/asan/<ターゲット>/release/` の実行ファイルを `[[entry]]` に足し、`--check` で走らせる。遅くなるので、速さは比べない
+- `debug-assertions = true` だけでは、ポインタから直接はみ出して読む間違いは見つからなかった（[relay.md](relay.md) の実測）
+- Linux、macOS、x64 の Windows で使える。スレッドの間違いは Miri で見る（[parallel.md](parallel.md)）
 
 ## 参照実装とテストの置き方
 
