@@ -27,13 +27,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # 検査を走らせる ultra。コードが変わっていなければ、前に作ったものを使う
+      # 検査を走らせる ultra。同じバージョンなら、前に作ったものを使う
       - uses: actions/cache@v6
         id: ultra
         with:
           path: ~/.cargo/bin/ultra*
-          key: ultra-${{ matrix.os }}-${{ hashFiles('skills/ultra-optimization/tool/**', 'skills/ultra-optimization/references/**') }}
-      - name: SKILL.md の手順で入れる
+          key: ultra-1.2.0-${{ matrix.os }}
+      - name: ultra を用意する
         if: steps.ultra.outputs.cache-hit != 'true'
         run: cargo install --locked --path skills/ultra-optimization/tool --target-dir "$RUNNER_TEMP/build"
 
