@@ -13,8 +13,7 @@
 </p>
 
 <p align="center"><b>Make code as fast as it can get, without changing a single answer.</b><br>
-An Agent Skill for Claude Code and other coding agents. Every speed-up has to race<br>
-a slow, correct version of the code, and a script decides what stays.</p>
+An Agent Skill for Claude Code and other coding agents. Every speed-up has to race a slow, correct version of the code, and a script decides what stays.</p>
 
 <p align="center">
   <a href="#install"><b>Install</b></a> ·
