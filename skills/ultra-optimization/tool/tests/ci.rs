@@ -37,13 +37,26 @@ impl Repo {
         let done = ultra.output().unwrap();
         (done.status.code().unwrap(), String::from_utf8(done.stdout).unwrap() + &String::from_utf8(done.stderr).unwrap())
     }
-    /// 走らせて、「合格・前回の合格を使用・失敗」の並びを確かめる。`seen` は出る順番
+    fn lines(&self, args: &[&str]) -> (i32, Vec<String>, String) {
+        let (code, out) = self.ultra(args, &[]);
+        let heads = ["合格  ", "前回の合格を使用  ", "失敗  ", "走らせる  "];
+        let lines = out.lines().filter(|l| heads.iter().any(|h| l.starts_with(h))).map(|l| l.split('（').next().unwrap().into()).collect();
+        (code, lines, out)
+    }
+    /// 走らせて、検査ごとの結果を確かめる。前に早く終わった順に並ぶので、順番は見ない
     #[track_caller]
     fn says(&self, args: &[&str], code: i32, seen: &[&str]) {
-        let (got, out) = self.ultra(args, &[]);
-        let heads = ["合格  ", "前回の合格を使用  ", "失敗  ", "走らせる  "];
-        let lines: Vec<_> = out.lines().filter(|l| heads.iter().any(|h| l.starts_with(h))).map(|l| l.split('（').next().unwrap()).collect();
-        assert_eq!((got, &lines[..]), (code, seen), "{out}");
+        let (got, mut lines, out) = self.lines(args);
+        let mut seen = seen.to_vec();
+        lines.sort_unstable();
+        seen.sort_unstable();
+        assert_eq!((got, &lines[..]), (code, &seen.iter().map(|s| s.to_string()).collect::<Vec<_>>()[..]), "{out}");
+    }
+    /// 順番まで確かめる
+    #[track_caller]
+    fn in_order(&self, args: &[&str], code: i32, seen: &[&str]) {
+        let (got, lines, out) = self.lines(args);
+        assert_eq!((got, lines.join("、")), (code, seen.join("、")), "{out}");
     }
 }
 
@@ -86,10 +99,10 @@ fn only_what_failed_runs_again() {
     repo.write("src/a.txt", "x");
     // 失敗したもの → 初めてのもの → 早く終わるもの
     repo.checks(&[&checks[1..2], &checks[..1], &checks[2..], &[check("new", "right", "c.txt", "")]].concat());
-    repo.says(&["--list"], 0, &["走らせる  c", "走らせる  new", "走らせる  a", "走らせる  slow"]);
-    repo.says(&["--stop"], 1, &["失敗  c"]);
+    repo.in_order(&["--list"], 0, &["走らせる  c", "走らせる  new", "走らせる  a", "走らせる  slow"]);
+    repo.in_order(&["--stop"], 1, &["失敗  c"]);
     repo.write("c.txt", "x");
-    repo.says(&[], 0, &["合格  c", "合格  new", "合格  a", "合格  slow"]);
+    repo.in_order(&[], 0, &["合格  c", "合格  new", "合格  a", "合格  slow"]);
 }
 
 /// --all で失敗したら、同じ中身で合格した記録も消す
