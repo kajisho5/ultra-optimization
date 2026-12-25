@@ -1,0 +1,99 @@
+/* 色、余白、線の決まりは、デザインシステムと同じ。角は丸めない。影とグラデーションは使わない */
+:root {
+  color-scheme: dark;
+  --ground: #111317;
+  --ink: #eceef1;
+  --soft: #a6abb3;
+  --panel: #1c1f25;
+  --line: #30343b;
+  --hot: #ff5a36;
+  --side: clamp(16px, 4.4vw, 72px);
+}
+* { box-sizing: border-box; min-width: 0; margin: 0; padding: 0 }
+html { background: var(--ground); -webkit-text-size-adjust: 100% }
+body { color: var(--ink); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: clip }
+a { color: inherit; text-underline-offset: .2em }
+p { color: var(--soft); text-wrap: pretty }
+p b { color: var(--ink) }
+ol, ul { list-style: none }
+h2 { font-size: clamp(25px, 6.5vw, 58px) }
+h3 { font-size: clamp(20px, 1.9vw, 26px); line-height: 1.25; letter-spacing: -.01em }
+:focus-visible { outline: 3px solid var(--hot); outline-offset: 3px }
+
+/* 自作の文字。1em が、小文字の高さ。すぐ後ろに、読み上げと検索のための本物の文字がある */
+.v { display: block; max-width: 100%; height: 1.92em; fill: none; stroke: currentColor; stroke-width: 17; overflow: visible }
+.v + span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap }
+
+/* 線は、いちばん後ろの 1 枚に全部描く。.b は、線を乗せる四角 */
+#c { position: fixed; inset: 0 auto auto 0; width: 100vw; height: 100lvh; pointer-events: none }
+header, section, footer { position: relative; padding-inline: var(--side) }
+.plain .b { background: repeating-linear-gradient(110deg, var(--ink) 0 4px, #0000 4px 6px) }
+.plain .live { display: none }
+
+header { display: flex; align-items: center; gap: 12px; padding-block: 16px }
+header .v { height: 27px }
+header a { margin-left: auto; font-size: 16px; font-weight: 600 }
+.mark { height: 24px }
+
+h1 { font-size: 7.35vw; padding-top: 1.2vh }
+h1 .v + span + .v { margin-top: -.3em }
+.say, .txt p { max-width: 34em; font-size: clamp(18px, 1.6vw, 22px) }
+.say { margin-top: 12px }
+.say p, .txt p { margin-top: 8px }
+
+/* 競走。1 行の下半分に、draw が線を引く */
+.race { margin: 24px calc(-1 * var(--side)) 0; --row: clamp(74px, 10.4svh, 106px) }
+.race ol { position: relative }
+.race .b { position: absolute; inset: 0 var(--side) }
+.race li { display: flex; gap: 12px; height: var(--row); padding: 8px var(--side) 0; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.35; transition: opacity .7s .5s }
+.race li:last-child { border-bottom: 1px solid var(--line) }
+.race.off li { opacity: 0 }
+.race li span { color: var(--soft); white-space: nowrap }
+.race em { display: flex; gap: 4px; margin-left: auto; color: var(--soft); font-style: normal; white-space: nowrap }
+.race em .v { height: 23px; stroke-width: 20; color: var(--ink) }
+.race .out .v { color: var(--hot) }
+.under { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; padding-top: 24px }
+.under p { flex: 1 1 20em; max-width: 46em }
+
+/* 固定した図の前で、文だけが入れ替わる */
+.fig { position: sticky; top: 0; height: 100svh; margin-bottom: -100svh; padding-top: 9svh }
+.fig .b { height: 47svh }
+.step { height: 107svh }
+.fig + .step { height: 170svh; padding-top: 63svh }
+.txt { position: sticky; top: 63svh; height: 37svh }
+
+.won { padding-top: 12svh }
+.won ul { margin-top: 16px }
+.won li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-top: 32px }
+.won li > .v { height: clamp(56px, 6.6vw, 94px) }
+.won .b { height: clamp(38px, 4.6vw, 60px); margin-top: 12px }
+.note { max-width: 46em; margin-top: 48px }
+
+.shelf { height: 150svh; margin-top: 14svh }
+.stay { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: center; gap: min(6svh, 48px); height: 100svh }
+.stay .b { height: min(56svh, 480px) }
+
+.get { min-height: 78svh }
+.get .b { height: 38vw; margin-bottom: 3svh }
+.get h2 { margin-bottom: 12px }
+.get p { max-width: 42em; margin-top: 16px }
+.cmd { display: flex; flex-wrap: wrap; gap: 12px }
+.cmd code { flex: 1 1 17em; display: flex; align-items: center; min-height: 58px; padding: 8px 16px; background: var(--panel); font: clamp(14px, 1.5vw, 21px)/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere }
+.cmd i { font-style: normal; white-space: nowrap }
+button { min-height: 48px; padding: 0 20px; border: 2px solid var(--ink); border-radius: 0; background: var(--ground); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer }
+.solid { background: var(--ink); color: var(--ground) }
+footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 8px 24px; color: var(--soft); font-size: 16px }
+
+/* 広い画面では、左に図、右に文 */
+@media (min-width: 900px) {
+  h1 { display: flex; gap: 1em; font-size: min(4.2vw, 72px); padding-top: 3vh }
+  h1 .v + span + .v { margin: 0 }
+  .fig { width: 54%; padding-top: 20svh }
+  .fig .b { height: 60svh }
+  .step, .fig + .step { height: 140svh; margin-left: 61%; padding: 0 }
+  .txt { top: 0; display: flex; align-items: center; height: 100svh }
+  .txt h2 { font-size: min(3.3vw, 50px) }
+  .won li { grid-template-columns: clamp(150px, 24vw, 360px) minmax(0, 1fr); column-gap: clamp(12px, 3vw, 48px) }
+  .won .b { grid-column: 1/-1 }
+  .get .b { height: min(43svh, 30vw) }
+}

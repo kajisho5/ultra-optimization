@@ -1,0 +1,20 @@
+[package]
+name = "draw"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# ページに載せるので、速さより小ささを優先する
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# このフォルダだけで完結させる。上のフォルダのワークスペースを探させない
+[workspace]
