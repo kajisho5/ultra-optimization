@@ -75,3 +75,5 @@ A fresh agent got the code of `near`, one change, and no list. The tool chose th
 | borrow instead of copying | a neighbouring change instead (no temporary string), and the agent said so; no difference in speed | 126,664 |
 
 No agent chose for itself: each named the faster ideas it saw (a grid, no square root) and left them alone. But an agent costs about 125,000 tokens here even with a single tool call, so nearly all of it is what an agent loads before it starts. The 28 changes left would take about 3.5 million tokens on this one task. That is too much for a method meant to save tokens.
+
+The order was wrong too. On `near`, "compare only what can match", which brings nearly all of the gain, came 27th of the 31 changes left after the facts. The estimate divides by the work a change takes, so small and easy changes went first.
