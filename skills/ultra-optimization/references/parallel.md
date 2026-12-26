@@ -1,71 +1,71 @@
-# プログラムを並列にする
+# Making a program parallel
 
-## 向く仕事、向かない仕事
+## Where it fits, and where it does not
 
-- 向く：互いに関わりのない、同じ種類の仕事がたくさんある（画像の行、ファイル、区切ったデータ）
-- 向かない：1回が短い仕事、前の答えを次で使う仕事、メモリの読み書きで詰まっている仕事
-- 上限は、並列にできる部分の割合で決まる（`ultra lookup Amdahl`）。全体の8割なら、コアが何個あっても5倍まで
+- It fits when there are many jobs of the same kind that do not depend on each other (rows of an image, files, blocks of data)
+- It does not fit short jobs, jobs that need the previous answer, or jobs that are held up by reading and writing memory
+- The limit is set by the share that can run in parallel (`ultra lookup Amdahl`). If that is 80%, you get at most 5 times, however many cores there are
 
-CPU時間は減らない。電池で動く機械や、ほかの仕事と一緒に動くサーバーでは、1スレッドの速さのほうが大事なことがある。
+CPU time does not go down. On a machine that runs on a battery, or a server that does other work at the same time, speed on one thread can matter more.
 
-## 小さい入力で遅くならない境目を決める
+## Find the size below which it gets slower
 
-スレッドを始めて待つだけで時間がかかる。仕事がそれより短いと、分けたほうが遅い。
+Just starting a thread and waiting for it takes time. If the work is shorter than that, splitting it is slower.
 
-1. 何もしないスレッドを始めて待つ時間を、2000回ほど測って中央値を出す
-2. 境目は、その時間 ÷（1 − 1/スレッド数）。1スレッドでかかる時間がこれより短い入力は、分けても速くならない
-3. 切り替えるのは、境目の4倍くらいの大きさからにする。境目の近くは、得が小さいのにぶれが大きい
-4. 切り替える大きさの前後（−1・ちょうど・+1）を、判定のケースに入れる
+1. Measure the time to start a thread that does nothing and wait for it, about 2,000 times, and take the median
+2. The break-even point is that time ÷ (1 − 1/number of threads). An input that takes less than this on one thread does not get faster by splitting
+3. Switch at about 4 times the break-even point. Close to it, the gain is small and the noise is large
+4. Add the sizes around the switch (−1, exact, +1) to the judge's cases
 
-`ultra race` はプログラムの起動から終わりまでを測るので、小さい入力の差は起動の時間に隠れる。同じ入力をプログラムの中で1万回くり返す引数を付けて測る。
+`ultra race` measures a program from start to exit, so differences on small inputs vanish behind the startup time. Add an argument that repeats the same input 10,000 times inside the program, and measure with that.
 
-## 分け方
+## How to split
 
-- **区切りの大きさを、スレッドの数で変えない。** 実数の和は足す順番で最後の桁が変わるので、「全体 ÷ スレッド数」で区切ると、機械によって答えが変わる。いつも同じ大きさ（例：4096個）で区切り、区切りごとの答えを順番どおりに足す
-- **空いたスレッドが次を取る。** 仕事の長さがばらばらなら、等分すると一番遅いスレッドを待つ。番号を1つ持ち（`AtomicUsize` の `fetch_add`）、終わったスレッドが次の番号を取る
-- **長いものから配る。** 最後に長い仕事が1つ残ると、全員がそれを待つ
-- **結果は、終わった順ではなく仕事の番号順に並べる**
-- 書き込む場所をスレッドごとに分ける（`chunks_mut`）。隣り合う小さな変数に別々のスレッドが書くと遅くなる（`ultra lookup 偽共有`）
-- スレッドの数は `std::thread::available_parallelism()` から取り、引数か環境変数で1に下げられるようにする
+- **Do not let the block size depend on the number of threads.** The last digits of a sum of floating-point numbers depend on the order of adding, so blocks of "total ÷ threads" give different answers on different machines. Always use the same block size (for example 4,096) and add the blocks' answers in order
+- **Whichever thread is free takes the next job.** If jobs differ in length and you split them evenly, everyone waits for the slowest thread. Keep one counter (`fetch_add` on an `AtomicUsize`), and let a thread that finishes take the next number
+- **Hand out the longest jobs first.** If a long job is left at the end, everyone waits for it
+- **Put the results in the order of the jobs, not in the order they finish**
+- Give each thread its own place to write (`chunks_mut`). When different threads write to small variables next to each other, it gets slow (`ultra lookup false sharing`)
+- Take the number of threads from `std::thread::available_parallelism()`, and allow an argument or environment variable to lower it to 1
 
-Rust では `std::thread::scope` で足りる。始めて待つ時間が効くほど細かい仕事だけ、スレッドを使い回す仕組みを候補にする。
+In Rust, `std::thread::scope` is enough. Only when jobs are so small that starting and waiting matters, try a pool that reuses threads as a candidate.
 
-## 走らせるたびに答えが変わる不具合を見つける
+## Finding answers that change from run to run
 
-1. 候補の `cmd` に `{threads}` を書く。`ultra race` が、1・2・3・7・コアの数・その2倍のスレッドで3回ずつ走らせ、1回でも違えば失格にする。増やすときは `--check --repeat 200`
-2. わざと壊した実装に「結果を終わった順に並べる」「割り切れない残りを忘れる」のどちらかを入れる
-3. `unsafe` や C のライブラリでデータを共有しているなら、Miri（Rust の実行を1命令ずつ調べるツール）にかける
+1. Put `{threads}` in the candidate's `cmd`. `ultra race` runs it with 1, 2, 3, 7, the number of cores and twice that many threads, 3 times each, and disqualifies it if a single answer differs. For more runs, use `--check --repeat 200`
+2. In the implementation broken on purpose, either put results in the order they finish, or forget the remainder that does not divide evenly
+3. If you share data with `unsafe` or a C library, run it under Miri (a tool that checks how Rust executes, one instruction at a time)
 
 ```bash
 rustup toolchain install nightly --component miri,rust-src
-cargo +nightly miri test 関数の名前                                    # 同じ場所への同時の読み書きを見つける
-MIRIFLAGS="-Zmiri-many-seeds" cargo +nightly miri test 関数の名前      # スレッドの進む順番を 64 通り試す
+cargo +nightly miri test name_of_function                                # finds simultaneous access to the same place
+MIRIFLAGS="-Zmiri-many-seeds" cargo +nightly miri test name_of_function  # tries 64 orders in which threads can advance
 ```
 
-Miri はとても遅く、通信や C の呼び出しは苦手なので、小さな入力の試験だけに使う。どの方法も「見つからなかった」は「ない」の証明ではない。ロックなしの同期を自分で書いたら、loom（起こりうる進み方を並べ替えて何度も走らせるツール）も使う。出典：[Miri](https://github.com/rust-lang/miri)、[loom](https://github.com/tokio-rs/loom)
+Miri is very slow and does badly with networking and calls to C, so use it only for tests with small inputs. With every one of these, "none found" does not prove "none there". If you wrote lock-free synchronization yourself, also use loom (a tool that runs the code many times, rearranging the ways it can advance). Sources: [Miri](https://github.com/rust-lang/miri), [loom](https://github.com/tokio-rs/loom)
 
-## 実測（2026-12-26、Intel Xeon 2.1GHz・2スレッドの仮想マシン、Rust 1.101.0、3回分の幅）
+## Measured (26 December 2026, virtual machine with 2 threads of an Intel Xeon at 2.1 GHz, Rust 1.101.0, range of 3 runs)
 
-**境目**：スレッドを1つ始めて待つ時間は 35〜37 マイクロ秒。計算上の境目は約72マイクロ秒で、実測とほぼ合った。
+**Break-even**: starting one thread and waiting for it takes 35–37 microseconds. The calculated break-even point is about 72 microseconds, close to what was measured.
 
-| RGB の画像を明るさに変える | 1スレッド | 2スレッドにした速さ |
+| Turn an RGB image into brightness | One thread | Speed with 2 threads |
 |---|---|---|
-| 64×36 | 2 マイクロ秒 | 0.06〜0.07倍 |
-| 160×90 | 13〜25 マイクロ秒 | 0.3〜0.6倍 |
-| 320×180 | 56〜77 マイクロ秒 | 0.9〜1.2倍 |
-| 640×360 | 223〜335 マイクロ秒 | 1.1〜1.6倍 |
-| 3840×2160 | 8.3〜8.5 ミリ秒 | 1.4〜1.9倍 |
+| 64×36 | 2 µs | 0.06–0.07× |
+| 160×90 | 13–25 µs | 0.3–0.6× |
+| 320×180 | 56–77 µs | 0.9–1.2× |
+| 640×360 | 223–335 µs | 1.1–1.6× |
+| 3840×2160 | 8.3–8.5 ms | 1.4–1.9× |
 
-**配り方**：長さの違う仕事40個（最後の1つだけで全体の2割）を2スレッドで。理論上の下限は 4.5 ミリ秒。
+**Handing out work**: 40 jobs of different length (the last one alone is 20% of the total) on 2 threads. The theoretical limit is 4.5 ms.
 
-| 1スレッド | 前半と後半に分ける | 空いたほうが次を取る | 長い順に、空いたほうが取る |
+| One thread | First half and second half | Whoever is free takes the next | Longest first, whoever is free takes it |
 |---|---|---|---|
-| 9.0 ミリ秒 | 5.3〜5.5 | 5.7〜5.9 | **4.6〜4.8** |
+| 9.0 ms | 5.3–5.5 | 5.7–5.9 | **4.6–4.8** |
 
-長い仕事が最後にあると、「空いたほうが次を取る」だけでは等分より遅い。並べ替えると下限の近くまで行く。
+With a long job at the end, "whoever is free takes the next" alone is slower than an even split. Sorted, it gets close to the limit.
 
-**実数の和**（f32 を100万個）：1・2・3・8個に分けると、499995.56、500009.3、500004.75、500004.47 と全部違った。いつも4096個ずつに分けると、1・2・3スレッドで同じ 500002.9 になった。
+**A sum of floating-point numbers** (1 million f32): split into 1, 2, 3 and 8 parts, it gave 499995.56, 500009.3, 500004.75 and 500004.47, all different. Split into blocks of 4,096 every time, it gave the same 500002.9 with 1, 2 and 3 threads.
 
-**判定**：6MB を 64KB ごとに処理する仕事で、2スレッドは 1.77倍、同じ候補の1スレッドは差なし。「終わった順に並べる」壊れた実装は、2スレッドの1回目で見つかった。
+**The judge**: for a job that works through 6 MB in blocks of 64 KB, 2 threads were 1.77 times as fast, and the same candidate on one thread made no difference. The broken implementation that puts results in the order they finish was caught in the first run with 2 threads.
 
-**見つけやすさ**：`unsafe` で同じ場所に足し込む間違いは、ふつうの試験を200回くり返しても1度も落ちず、Miri は1回で見つけた。「終わった順に並べる」間違いは逆に、ふつうの試験の200回中55回で落ち、Miri では64通りのうち1通りでしか落ちなかった。両方を使う。
+**How easily mistakes are found**: a mistake that adds into the same place with `unsafe` never failed in 200 runs of an ordinary test, and Miri found it in one. The mistake of putting results in the order they finish was the reverse: it failed in 55 of 200 runs of an ordinary test, but in only 1 of 64 orders under Miri. Use both.

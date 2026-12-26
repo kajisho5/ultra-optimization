@@ -20,14 +20,17 @@ An Agent Skill for Claude Code and other coding agents. Every speed-up has to ra
   <a href="#install"><b>Install</b></a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-judge">The judge</a> ·
+  <a href="#the-red-card">Red card</a> ·
   <a href="#ci-that-skips-what-passed">CI</a> ·
   <a href="#results">Results</a> ·
-  <a href="#limits">Limits</a>
+  <a href="#limits">Limits</a> ·
+  <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-111317.svg"></a>
-  <img alt="Rust 1.89 or later, no dependencies" src="https://img.shields.io/badge/rust-1.89%2B%2C_no_dependencies-111317.svg">
+  <a href="https://github.com/kajisho5/ultra-optimization/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/kajisho5/ultra-optimization?color=111317"></a>
+  <img alt="Written in Rust, no dependencies" src="https://img.shields.io/badge/written_in-Rust%2C_no_dependencies-111317.svg">
 </p>
 
 <p align="center">
@@ -64,9 +67,13 @@ mkdir -p ~/.claude/skills
 cp -r ultra-optimization/skills/ultra-optimization ~/.claude/skills/
 ```
 
-The first time, the agent builds the tool that comes with the skill, with `cargo install`. That takes about ten seconds.
+You do not need Rust. The first time, the agent runs [`install.sh`](skills/ultra-optimization/install.sh), which downloads one file of about 1.5 MB for your system from the [release](https://github.com/kajisho5/ultra-optimization/releases/latest), checks its SHA-256 and puts it in `~/.local/share/ultra-optimization`. No admin rights, no change to your `PATH`. If the download does not work, it builds the tool from source with `cargo`.
 
-The skill, its library and the messages of its tool are written in Japanese.
+The files are built by [this repository's workflow](.github/workflows/check.yml), and GitHub signs where they come from. To check that yourself:
+
+```sh
+gh attestation verify ultra-linux-x64 --repo kajisho5/ultra-optimization
+```
 
 Then say what is slow:
 
@@ -140,6 +147,20 @@ ultra race race.toml --check
 - **One measurement at a time.** Races that run on the same machine wait for each other before they time anything. `ultra busy -- cargo build` keeps a build out of the way too.
 - **It fails loudly.** If a candidate is wrong, or if the planted mistake gets through, the exit code is 1.
 
+## The red card
+
+<p align="center">
+  <img src="docs/images/red-card.png" width="640" alt="A red card. The AI made it 4.1x faster. Wrong answer. Failed 2 of 8 checks.">
+</p>
+
+When code is faster but wrong, the judge can draw a card for it:
+
+```sh
+ultra race race.toml --card
+```
+
+This one is real: a program that had only memorized the answers it knew. The card is a picture on your own disk, `red-card.png`. It names no files and shows no data, and nothing is sent anywhere. If every fast candidate is right, there is no card.
+
 ## CI that skips what passed
 
 `ultra ci` runs your checks and writes down the ones that pass. A check runs again only when something it depends on has changed: its command, its files, a tool or an environment variable. After a failure, everything that passed stays passed, and only the rest runs.
@@ -172,7 +193,7 @@ It works with any CI. For GitHub Actions, there is a [workflow to copy](skills/u
 
 ## The library
 
-When the agent needs its next idea, it searches a library of 635 short entries: 233 on incident reports, papers, RFCs, design patterns and lessons from other crafts, and 402 classics from algorithms, mathematics, puzzles and the laws of software. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) shows the few that fit the current step, so the whole library never has to be read.
+When the agent needs its next idea, it searches a library of 635 short entries: 233 on incident reports, papers, RFCs, design patterns and lessons from other crafts, and 402 classics from algorithms, mathematics, puzzles and the laws of software. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) shows the few that fit the current step, so the whole library never has to be read. You can search it in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
 
 ## Results
 
@@ -204,9 +225,10 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 ## Requirements
 
 - A coding agent that reads Agent Skills and can run commands. So far, the skill has been used with Claude.
-- Rust 1.89 or later, to build the tool. It is written in Rust, with no dependencies.
+- Linux, macOS or Windows, on x64 or ARM. On Windows, the installer needs the `sh` that comes with Git.
+- Anywhere else, Rust 1.89 or later, to build the tool. It is written in Rust, with no dependencies.
 
-The tool is tested on Linux, macOS and Windows. Memory is measured on Linux and macOS.
+The tests run on x64 Linux, ARM macOS and x64 Windows. On the other three, the finished file is installed and started before a release. Memory is measured on Linux and macOS.
 
 ## Limits
 

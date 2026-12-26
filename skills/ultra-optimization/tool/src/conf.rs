@@ -81,7 +81,7 @@ impl Reader<'_> {
             return self.text();
         }
         let word = self.word("");
-        if word.is_empty() { Err("名前がありません".into()) } else { Ok(word) }
+        if word.is_empty() { Err("a name is missing".into()) } else { Ok(word) }
     }
 
     fn text(&mut self) -> Result<String, String> {
@@ -89,7 +89,7 @@ impl Reader<'_> {
         let mut out = String::new();
         loop {
             match self.next() {
-                None | Some('\n') => return Err("文字列が閉じていません".into()),
+                None | Some('\n') => return Err("the string is not closed".into()),
                 Some(c) if c == quote => break,
                 Some('\\') if quote == '"' => out.push(match self.next() {
                     Some('n') => '\n',
@@ -101,15 +101,15 @@ impl Reader<'_> {
                     Some(c @ ('u' | 'U')) => {
                         let digits: String = (0..if c == 'u' { 4 } else { 8 }).filter_map(|_| self.next()).collect();
                         let found = u32::from_str_radix(&digits, 16).ok().and_then(char::from_u32);
-                        found.ok_or(format!("文字の番号が違います: \\{c}{digits}"))?
+                        found.ok_or(format!("no such character: \\{c}{digits}"))?
                     }
-                    _ => return Err("\\ のあとの文字が違います。Windows のパスの区切りは / か \\\\ で書いてください".into()),
+                    _ => return Err("wrong character after \\. In Windows paths, write / or \\\\".into()),
                 }),
                 Some(c) => out.push(c),
             }
         }
         if out.is_empty() && self.rest.peek() == Some(&quote) {
-            return Err("3 つ並べた引用符には対応していません".into());
+            return Err("triple quotes are not supported".into());
         }
         Ok(out)
     }
@@ -128,7 +128,7 @@ impl Reader<'_> {
                     list.push(self.value()?);
                     self.gap();
                     if !self.skips(',') && self.rest.peek() != Some(&']') {
-                        return Err("配列の区切りの , がありません".into());
+                        return Err("a comma is missing in the array".into());
                     }
                 }
             }
@@ -136,9 +136,9 @@ impl Reader<'_> {
                 "true" => Ok(Value::Yes(true)),
                 "false" => Ok(Value::Yes(false)),
                 word if word.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '+') => {
-                    word.replace('_', "").parse().map(Value::Number).map_err(|_| format!("読めない値です: {word}"))
+                    word.replace('_', "").parse().map(Value::Number).map_err(|_| format!("cannot read the value {word}"))
                 }
-                word => Err(format!("読めない値です: {word}（文字列は \" で囲んでください）")),
+                word => Err(format!("cannot read the value {word} (put strings in \")")),
             },
         }
     }
@@ -153,7 +153,7 @@ pub fn parse(text: &str, kinds: &[&str]) -> Result<Vec<Vec<Table>>, String> {
     loop {
         from.gap();
         let line = from.line;
-        let wrong = |what: String| format!("{line} 行目: {what}");
+        let wrong = |what: String| format!("line {line}: {what}");
         if from.rest.peek().is_none() {
             return Ok(all);
         }
@@ -162,29 +162,29 @@ pub fn parse(text: &str, kinds: &[&str]) -> Result<Vec<Vec<Table>>, String> {
             from.blank();
             let name = from.key().map_err(wrong)?;
             from.blank();
-            let usable = || kinds.iter().map(|k| format!("[[{k}]]")).collect::<Vec<_>>().join(" と ");
-            now = 1 + kinds.iter().position(|k| *k == name).ok_or_else(|| wrong(format!("知らない表です: {name}（使えるのは {}）", usable())))?;
+            let usable = || kinds.iter().map(|k| format!("[[{k}]]")).collect::<Vec<_>>().join(" and ");
+            now = 1 + kinds.iter().position(|k| *k == name).ok_or_else(|| wrong(format!("unknown table {name} (known: {})", usable())))?;
             if !(double && from.skips(']') && from.skips(']')) {
-                return Err(wrong(format!("[[{name}]] と書いてください")));
+                return Err(wrong(format!("write [[{name}]]")));
             }
             all[now].push(vec![]);
         } else {
             let key = from.key().map_err(wrong)?;
             from.blank();
             if !from.skips('=') {
-                return Err(wrong(format!("{key} のあとに = がありません")));
+                return Err(wrong(format!("= is missing after {key}")));
             }
             from.blank();
             let value = from.value().map_err(wrong)?;
             let table = all[now].last_mut().expect("表は、見出しで足してある");
             if table.iter().any(|(old, _)| *old == key) {
-                return Err(wrong(format!("{key} が 2 回書いてあります")));
+                return Err(wrong(format!("{key} is there twice")));
             }
             table.push((key, value));
         }
         from.blank();
         if !matches!(from.rest.peek(), None | Some('\n' | '#')) {
-            return Err(wrong("行の終わりに、余分な文字があります".into()));
+            return Err(wrong("unexpected characters at the end of the line".into()));
         }
     }
 }
@@ -196,21 +196,21 @@ fn text(table: &Table, key: &str) -> Result<Option<String>, String> {
     match get(table, key) {
         None => Ok(None),
         Some(Value::Text(text)) => Ok(Some(text.clone())),
-        Some(_) => Err(format!("{key} は文字列で書いてください")),
+        Some(_) => Err(format!("{key} must be a string")),
     }
 }
 fn number(table: &Table, key: &str, or: f64) -> Result<f64, String> {
     match get(table, key) {
         None => Ok(or),
         Some(Value::Number(n)) => Ok(*n),
-        Some(_) => Err(format!("{key} は数で書いてください")),
+        Some(_) => Err(format!("{key} must be a number")),
     }
 }
 fn yes(table: &Table, key: &str, or: bool) -> Result<bool, String> {
     match get(table, key) {
         None => Ok(or),
         Some(Value::Yes(yes)) => Ok(*yes),
-        Some(_) => Err(format!("{key} は true か false で書いてください")),
+        Some(_) => Err(format!("{key} must be true or false")),
     }
 }
 
@@ -218,21 +218,21 @@ fn yes(table: &Table, key: &str, or: bool) -> Result<bool, String> {
 pub fn list(value: &Value, what: &str) -> Result<Vec<String>, String> {
     let part = |part: &Value| if let Value::Text(part) = part { Some(part.clone()) } else { None };
     let parts = if let Value::List(parts) = value { parts.iter().map(part).collect() } else { None };
-    parts.filter(|parts: &Vec<String>| !parts.is_empty()).ok_or(format!("{what} は配列で書いてください"))
+    parts.filter(|parts: &Vec<String>| !parts.is_empty()).ok_or(format!("{what} must be an array of strings"))
 }
 
 /// 名前の並び。抜けも重なりも許さない
 pub fn names(kind: &str, tables: &[Table]) -> Result<Vec<String>, String> {
     let names: Vec<_> = tables.iter().map(|t| text(t, "name")).collect::<Result<_, _>>()?;
     if names.iter().enumerate().any(|(i, name)| name.is_none() || names[..i].contains(name)) {
-        return Err(format!("[[{kind}]] の name が抜けているか、重なっています"));
+        return Err(format!("every [[{kind}]] needs a name of its own"));
     }
     Ok(names.into_iter().flatten().collect())
 }
 
 /// 設定ファイルを読んで、`(ファイルのあるフォルダ, 表)` を返す
 pub fn read(path: &Path, kinds: &[&str]) -> Result<(PathBuf, Vec<Vec<Table>>), String> {
-    let unreadable = |e: String| format!("{} を読めません（{e}）", path.display());
+    let unreadable = |e: String| format!("cannot read {} ({e})", path.display());
     let text = std::fs::read_to_string(path).map_err(|e| unreadable(e.to_string()))?;
     let all = parse(&text, kinds).map_err(unreadable)?;
     let base = std::path::absolute(path).map_err(|e| unreadable(e.to_string()))?;
@@ -243,23 +243,23 @@ pub fn load(path: &Path) -> Result<Conf, String> {
     let (base, all) = read(path, &["entry", "case"])?;
     let [top, entries, cases] = &all[..] else { unreachable!("表は 2 種類") };
     if entries.is_empty() || yes(&entries[0], "broken", false)? {
-        return Err("先頭の [[entry]] は参照実装にしてください".into());
+        return Err("the first [[entry]] must be the reference".into());
     }
     if cases.is_empty() {
-        return Err("[[case]] がありません".into());
+        return Err("there is no [[case]]".into());
     }
     let (entry_names, case_names) = (names("entry", entries)?, names("case", cases)?);
 
     let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, base, entries: vec![], cases: vec![] };
     for (table, name) in entries.iter().zip(entry_names) {
-        let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("{name} の cmd"))?;
+        let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("cmd of {name}"))?;
         out.entries.push(Entry { broken: yes(table, "broken", false)?, name, cmd });
     }
     for (table, name) in cases.iter().zip(case_names) {
         let file = |key: &str| {
             let Some(short) = text(table, key)? else { return Ok(None) };
             let long = out.base.join(&short);
-            if long.is_file() { Ok(Some(long)) } else { Err(format!("{name} の {key} が見つかりません: {short}")) }
+            if long.is_file() { Ok(Some(long)) } else { Err(format!("{key} of {name} not found: {short}")) }
         };
         let (input, want) = (file("in")?, file("want")?);
         out.cases.push(Case { input, want, time: yes(table, "time", true)?, name });
@@ -300,7 +300,7 @@ mod tests {
             ("a = 2026-12-25", 1),
         ] {
             let e = parse(text, &["entry", "case"]).expect_err(text);
-            assert!(e.starts_with(&format!("{line} 行目: ")), "{text:?} -> {e}");
+            assert!(e.starts_with(&format!("line {line}: ")), "{text:?} -> {e}");
         }
     }
 }

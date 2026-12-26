@@ -1,0 +1,698 @@
+# The 635 sources in one line each
+
+`ultra lookup` reads this file. One line is a number, a title and the lesson. The full texts, in Japanese, are in modern.md and classics.md.
+
+## modern/1 Postmortems
+- modern/1/1 | Amazon S3 Disruption in US-EAST-1 | Put limits, confirmation and stages on destructive operations. Keep monitoring and status pages independent of what they watch.
+- modern/1/2 | Amazon Kinesis Event in US-EAST-1 | Scaling up is a change too. Measure how close threads, connections and file descriptors are to their limits first.
+- modern/1/3 | Amazon DynamoDB DNS Issue | Assume automation races with itself. Check for stale plans and empty values before writing, and test self-repair on its own path.
+- modern/1/4 | Amazon DynamoDB Service Disruption | Give retries backoff, jitter and a cap, and size the control plane for the surge right after recovery.
+- modern/1/5 | Amazon Elastic Load Balancing Disruption | Give cleanup jobs least privilege, a dry run and a grace period. Keep a restorable copy of state elsewhere.
+- modern/1/6 | AWS US-East-1 Outage, December 2021 | Limit connections and retries on internal calls too, and keep monitoring in a different failure domain from traffic.
+- modern/1/7 | Google User ID Service Quota Outage | Never shrink resources on odd readings. Treat zero or missing as "unknown", and ask a person before a large cut.
+- modern/1/8 | Google Cloud Network Congestion | Bound the scope of a change by machine, roll it out in stages, and keep the control plane redundant during maintenance.
+- modern/1/9 | Post-Mortem on Cloudflare Control Plane and Analytics Outage | Write down what can fail together, and prove it by shutting a whole site. Let the data plane survive without the control plane.
+- modern/1/10 | Post Mortem: The Ugly, the Bad, the Good | Pair fast propagation with checks that stop mistakes and a way back. Be extra careful with destructive steps mid-incident.
+- modern/1/11 | Today's Outage Post Mortem | Check that values sent to devices are sane, and try them small first. A defense can be the cause of an outage.
+- modern/1/12 | Cloudflare Outage on July 17, 2020 | Check the reach of routing changes beforehand. Cap accepted routes, and be able to cut off a sudden concentration.
+- modern/1/13 | Cloudflare Outage on June 21, 2022 | Where order matters, reordering is a change of meaning. Pick at least one canary of each architecture.
+- modern/1/14 | Cloudflare Regex Outage | Give regular expressions a time limit or a linear-time engine. Stage config rollouts, and test that safeguards still exist.
+- modern/1/15 | Cloudflare November 2025 Outage | Distrust data you generated yourself as much as outside input. On odd sizes, fall back to the last good version.
+- modern/1/16 | October 21 Post-Incident Analysis | Fail over between sites with care for unreplicated writes. Give automation the option to wait.
+- modern/1/17 | Facebook BGP/DNS Outage 2021 | Keep the way back in independent of your own network and DNS, and practice using it.
+- modern/1/18 | Facebook Server Configuration Change Outage | Roll out configuration service by service, with a way back, and say early what you know.
+- modern/1/19 | Summary of June 8 Outage | Quiet after a release is not proof of safety. Test combinations of settings, and isolate one customer from the rest.
+- modern/1/20 | CrowdStrike Falcon Content Update Outage | The more privileged the code, the stricter the checks, stages and stop. Detect by machine when definition and implementation disagree.
+- modern/1/21 | Azure Traffic Manager Profile Deletion | Protect important objects from deletion with a lock, a grace period and a restore. Check that they are unused first.
+- modern/1/22 | GitLab Database Outage Postmortem | A backup works only once you have restored it. Let the machine confirm the target host before anything destructive.
+- modern/1/23 | Atlassian April 2022 Outage Post-Incident Review | Let an ID show its kind. Make deletes check the kind and start as soft deletes, and time a mass restore in advance.
+- modern/1/24 | Slack AWS Transit Gateway Overload | Choose scaling signals by how they distort in an outage. Keep monitoring off the production path.
+- modern/1/25 | Datadog Multiregion Infrastructure Connectivity Issue | Make owners of shared resources explicit, and bring automatic OS updates under your own staged rollout.
+- modern/1/26 | ChaosDB: Azure Cosmos DB Vulnerability | Ship new features off by default with least privilege, short-lived keys, and more than one layer between tenants.
+- modern/1/27 | SEC Administrative Proceeding: Knight Capital Americas LLC | Delete dead code and never reuse a flag. Verify by machine that every server runs the same version, and have a stop button.
+- modern/1/28 | Roblox Return to Service 10/28-10/31 2021 | Split shared foundations such as service discovery into failure domains, and test their new features under real load.
+- modern/1/29 | Google Cloud Service Control Incident | Stage data rollouts like code. Survive bad data, and restart with randomized backoff.
+
+## modern/2 Landmark papers
+- modern/2/1 | MapReduce: Simplified Data Processing on Large Clusters | An abstraction is also worth what it forbids. Limits are what make automatic re-execution possible.
+- modern/2/2 | Bigtable: A Distributed Storage System for Structured Data | Fewer guarantees make a simpler design. Immutable files plus later compaction is a pattern found in many stores.
+- modern/2/3 | Dynamo: Amazon's Highly Available Key-value Store | Stopping, or going on with conflicts, is a design choice. If you go on, design the resolution too.
+- modern/2/4 | Spanner: Google's Globally-Distributed Database | Do not hide uncertainty; give it as an interval. A known interval lets you buy guarantees with waiting.
+- modern/2/5 | In Search of an Understandable Consensus Algorithm | Being easy to understand is a quality. Split the problem and gather responsibility in one place.
+- modern/2/6 | Paxos Made Simple | Fix the invariant first, and treat progress separately. Overlapping majorities hold most consensus together.
+- modern/2/7 | The Google File System | Fit the semantics to the real access pattern, and decide what to centralize and what to spread.
+- modern/2/8 | Kafka: a Distributed Messaging System for Log Processing | A kept log is a place to replay from. Move who owns the state, and retrying changes its meaning.
+- modern/2/9 | ZooKeeper: Wait-free Coordination for Internet-scale Systems | Parts that combine can go further than finished features. Guarantees can differ by operation.
+- modern/2/10 | The Chubby Lock Service for Loosely-Coupled Distributed Systems | Offer hard things in a familiar form. If correctness rests on a lock, reject former holders too.
+- modern/2/11 | Scaling Memcache at Facebook | Prepare a cache for both staleness and stampedes. Invalidation makes or breaks it.
+- modern/2/12 | TAO: Facebook's Distributed Data Store for the Social Graph | Fixing the shape of data and its access leaves room to optimize. Generality costs.
+- modern/2/13 | Cassandra: A Decentralized Structured Storage System | Proven designs combine well, and guarantees can be chosen per use.
+- modern/2/14 | The Log-Structured Merge-Tree | Writes, reads and space trade off. Which one you favor decides the structure.
+- modern/2/15 | Chord: A Scalable Peer-to-peer Lookup Service for Internet Applications | A small set of basic operations is easier to analyze. Build the big thing on a small core.
+- modern/2/16 | Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services | Define the words before discussing the trade-off. An impossibility proof shows what is left to choose.
+- modern/2/17 | Time, Clocks, and the Ordering of Events in a Distributed System | Record causality instead of trusting wall clocks, and do not invent an order for concurrent events.
+- modern/2/18 | Pregel: A System for Large-Scale Graph Processing | Programs written locally are easy to run in parallel. Synchronization trades speed for simplicity.
+- modern/2/19 | Dremel: Interactive Analysis of Web-Scale Datasets | Speed also comes from not reading. Design the data layout together with the execution.
+- modern/2/20 | Resilient Distributed Datasets: A Fault-Tolerant Abstraction for In-Memory Cluster Computing | Immutability plus lineage is a way to recover without copies.
+- modern/2/21 | Large-scale Cluster Management at Google with Borg | Sharing and priorities decide utilization. Separating control from execution limits the damage.
+- modern/2/22 | A Relational Model of Data for Large Shared Data Banks | Keeping the logical model apart from physical layout makes change cheap and frees the optimizer.
+- modern/2/23 | ARIES: A Transaction Recovery Method Supporting Fine-Granularity Locking and Partial Rollbacks Using Write-Ahead Logging | Assume recovery itself will crash. What goes into the log, in which order, decides correctness.
+- modern/2/24 | SQLite Architecture: Serverless, Single-File Database | A well-chosen scope decides the design. Tests and compatibility are the biggest assets.
+- modern/2/25 | Attention Is All You Need | Remove a sequential bottleneck by structure, and accept the price (quadratic cost) with open eyes.
+- modern/2/26 | BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding | Build a general base first, then keep each use a small difference.
+- modern/2/27 | ImageNet Classification with Deep Convolutional Neural Networks | When stuck, reconsider the scale of data and compute, not just the method.
+- modern/2/28 | Deep Residual Learning for Image Recognition | Make the default a safe identity, and handle only the difference.
+- modern/2/29 | Efficient Estimation of Word Representations in Vector Space | A simple model on a lot of data can beat a precise one. Cut the part that dominates the cost.
+- modern/2/30 | Generative Adversarial Nets | When you cannot fix the criterion, build the judge too. Competing parts need stabilizing.
+- modern/2/31 | Adam: A Method for Stochastic Optimization | Defaults that work without tuning win users. Adaptive control helps where targets vary a lot.
+- modern/2/32 | Mastering the Game of Go with Deep Neural Networks and Tree Search | Intuition plus search is strong. Where results can be judged exactly, self-generated data drives progress.
+- modern/2/33 | Bitcoin: A Peer-to-Peer Electronic Cash System | Agreement among strangers is possible when cheating costs more than playing fair.
+- modern/2/34 | Tor: The Second-Generation Onion Router | The heart of a security design is its threat model and its stated limits.
+- modern/2/35 | Signal Protocol: X3DH and Double Ratchet | Keep keys short-lived, so a leak is bounded in time. Assume offline use from the start.
+- modern/2/36 | New Directions in Cryptography | Stating the problem well can be the invention. Show the concept with the smallest working part.
+- modern/2/37 | A Method for Obtaining Digital Signatures and Public-Key Cryptosystems | The mathematics is not the product. It is safe only with the padding and practices around it.
+- modern/2/38 | The Transport Layer Security Protocol Version 1.3, RFC 8446 | Remove unsafe options from the specification, not just the settings. Spell out the risk of any exception.
+- modern/2/39 | QUIC: A UDP-Based Multiplexed and Secure Transport, RFC 9000 | Protect room to evolve from the start. Whatever is visible will be depended on, so expose little.
+- modern/2/40 | BBR: Congestion-Based Congestion Control | Doubt whether your signal measures what you want. Judge a new method by how it coexists too.
+- modern/2/41 | WireGuard: Next Generation Kernel Network Tunnel | Negotiation breeds complexity and holes. Fix what can be fixed, and keep the code small enough to audit.
+- modern/2/42 | Simple and Precise Static Analysis of Untrusted Linux Kernel Extensions | Put a verifier at the gate of an extension mechanism, and manage its own correctness and false rejections.
+- modern/2/43 | Git Internals: Content-Addressable Object Model | Naming immutable data by its content makes sharing, checking and caching simple.
+- modern/2/44 | LLVM: A Compilation Framework for Lifelong Program Analysis and Transformation | A good intermediate form is the key to reuse. Settle the format at the boundary.
+- modern/2/45 | V8 JavaScript Engine: Hidden Classes and Inline Caches | Speculate, then back out. Pair every observed assumption with a check.
+
+## modern/3 RFCs and standards
+- modern/3/1 | Transmission Control Protocol / RFC 9293 | Put a guarantee at the end that can check it. If layers repeat it, say which failure each one catches.
+- modern/3/2 | User Datagram Protocol / RFC 768 | A minimal foundation lives long, but the guarantees you add on top are yours to keep.
+- modern/3/3 | IP Fragmentation Considered Fragile / RFC 8900 | Leaning on automatic handling in the middle makes faults hard to find. Let the sender choose a size that fits.
+- modern/3/4 | Domain Name System / RFC 1034, 1035 | To scale, decide first where consistency may loosen, and put an expiry there.
+- modern/3/5 | HTTP Semantics / RFC 9110 | Settle what an operation means (safe, repeatable) before how it is implemented.
+- modern/3/6 | HTTP/1.1 / RFC 9112 | Readable formats help operations, but leave one reading of message boundaries and reject the ambiguous.
+- modern/3/7 | Building Protocols with HTTP / RFC 9205 | Check whether an existing road will carry the new thing. If so, do not redefine what the road means.
+- modern/3/8 | Simple Mail Transfer Protocol / RFC 5321 | If the other side may be away, design in queues, retries, expiry and the point where responsibility passes.
+- modern/3/9 | Multipurpose Internet Mail Extensions / RFC 2045-2049 | Make extensions safe for those who do not know them, and expect labels and contents to disagree.
+- modern/3/10 | Transport Layer Security 1.3 / RFC 8446 | Do more than set safe defaults: delete the dangerous options, and keep reviewing the leftovers.
+- modern/3/11 | The OAuth 2.0 Authorization Framework / RFC 6749 | Grant not only to whom, but what, how far, and until when.
+- modern/3/12 | Proof Key for Code Exchange / RFC 7636 | A secret inside something you ship is no secret. State what each environment can really hide.
+- modern/3/13 | JSON Web Token Best Current Practices / RFC 8725 | Safety comes from strict verification, not from having a signature. Fix the algorithm, issuer and audience on the verifying side.
+- modern/3/14 | OAuth 2.0 Token Introspection / RFC 7662 | If you decide locally for speed, decide how long an old decision may stand. Design revocation with issuing.
+- modern/3/15 | The WebSocket Protocol / RFC 6455 | A long-lived connection is state. The design is not done until it covers reconnecting.
+- modern/3/16 | QUIC: A UDP-Based Multiplexed and Secure Transport / RFC 9000 | If a layer is the limit, rebuilding it is an option. Count the tools you lose and the fallback you need.
+- modern/3/17 | gRPC Remote Procedure Calls | Generate away mismatches, but network failures remain: set deadlines and retries call by call.
+- modern/3/18 | Protocol Buffers | Decide how fields are added and retired first, and never change the meaning of a used identifier.
+- modern/3/19 | Uniform Resource Identifier / RFC 3986 | Before comparing identifiers, decide how far to normalize, and use one rule everywhere.
+- modern/3/20 | HTTP State Management Mechanism / RFC 6265 | Design where state is kept, where it is sent and when it expires together, with explicit attributes.
+- modern/3/21 | The Secure Shell Protocol / RFC 4251-4254 | Build one safe base and layer uses on it. Automate key checking, because skipping it voids the strength.
+- modern/3/22 | MQTT | Offer guarantees in levels, say over which stretch each holds, and treat disconnection as normal.
+- modern/3/23 | Web Real-Time Communication | A direct connection is fast, but it is a product only with a way out when it fails.
+- modern/3/24 | Key words for use in RFCs to Indicate Requirement Levels / RFC 2119 | Fix the strength of obligations in words. If you write "should", say when not to and what follows.
+- modern/3/25 | Robustness Principle / RFC 1122 | Being liberal means not breaking, not guessing. Check strictly at the boundary and record what you let through.
+- modern/3/26 | Maintaining Robust Protocols / RFC 9413 | Make errors visible early, and fix the implementation or the spec. Give every workaround an expiry.
+- modern/3/27 | Internet Mail Architecture / RFC 5598 | A large system needs a map of roles and boundaries, even one drawn afterwards.
+- modern/3/28 | Internet Standards / STD Index | When adopting a standard, look past its label to implementations, operation and what replaced it.
+- modern/3/29 | On Consensus and Humming in the IETF / RFC 7282 | In a review, ask "is there a reason this cannot work?" rather than "do you agree?", and record rejected objections.
+- modern/3/30 | What Makes for a Successful Protocol? / RFC 5218 | Let the first adopter gain alone, and think about scale and safety if it spreads beyond plan.
+- modern/3/31 | Long-Term Viability of Protocol Extension Mechanisms / RFC 9170 | Exercise extension points and switches all the time. One you never use or test does not count as existing.
+
+## modern/4 Design patterns
+- modern/4/1 | Factory Method | Creating is a decision. Gather it in one place and hand out only the result.
+- modern/4/2 | Builder | Never expose a half-built state. Close building and checking behind one entrance.
+- modern/4/3 | Adapter | Put a translation layer where you touch the outside. Keeping your own words keeps parts replaceable.
+- modern/4/4 | Decorator | Layer independent features by composition, and state the order when it matters.
+- modern/4/5 | Facade | A good entrance teaches by offering little. Listing everything is giving up on design.
+- modern/4/6 | Proxy | A proxy that hides delay and failure causes accidents. Choose what to hide.
+- modern/4/7 | Observer | Notifications loosen coupling but blur the flow. Cap the chains and record them.
+- modern/4/8 | Strategy | Promote growing branches to named parts, so that adding one does not touch the others.
+- modern/4/9 | State | List states and tabulate transitions. Best of all, make impossible combinations impossible to write.
+- modern/4/10 | Command | Operations as values give you history and replay. Always ask whether they are idempotent.
+- modern/4/11 | Transaction Script | Structure is a payment for complexity. Do not pay early, and do not skimp when it arrives.
+- modern/4/12 | Domain Model | Keep rules beside the concepts they govern, or they scatter.
+- modern/4/13 | Service Layer | Settle the boundary of operations in one place, however many entrances there are.
+- modern/4/14 | Data Mapper | Separate things that change for different reasons. A storage format is not the language of the business.
+- modern/4/15 | Unit of Work | Batch writes at a boundary, and decide first who undoes a partial write.
+- modern/4/16 | Publish-Subscribe Channel | The looser the coupling, the more you must observe. Add no subscriber without a delivery record.
+- modern/4/17 | Content-Based Router | Decide in one place, and always say where unmatched messages go.
+- modern/4/18 | Dead Letter Channel | Give failures a place, and someone who looks there. Dropping silently hides loss.
+- modern/4/19 | Idempotent Receiver | With resends, duplicates are normal. Make the receiver idempotent rather than trusting delivery.
+- modern/4/20 | Competing Consumers | Check for order dependence before going parallel. If order matters, narrow it, for instance per key.
+- modern/4/21 | Saga Pattern | Consistency across systems depends on how you go back. Put what cannot be undone last.
+- modern/4/22 | Transactional Outbox | To make two writes atomic, record one beside the other and publish later, to an idempotent receiver.
+- modern/4/23 | API Gateway | Let the gateway translate and direct traffic. Business decisions there attract coupling.
+- modern/4/24 | Circuit Breaker | Fail fast. Put a limit on every wait, and have a way to test recovery.
+- modern/4/25 | Bulkhead Pattern | Give work of different importance separate resources. Sharing also shares failure.
+- modern/4/26 | Cache-Aside Pattern | A cache is a deal with staleness. Design expiry, invalidation and the stampede at expiry together.
+- modern/4/27 | Strangler Fig Pattern | Replace in stages that can each be reversed, and set a date to remove the scaffolding.
+- modern/4/28 | Sidecar Pattern | Move cross-cutting features outside the main program, but count their cost.
+- modern/4/29 | Bounded Context | Draw boundaries where words change meaning, and translate the data that crosses.
+- modern/4/30 | Aggregate | Size a unit by the rules that must hold at once. Let the rest catch up later.
+- modern/4/31 | CQRS / Event Sourcing | Split reads from writes when their needs clash, and keep events when history has value. Otherwise you only pay.
+- modern/4/32 | Hexagonal Architecture / Ports and Adapters | What matters is that the core does not know the outside. Have as many ports as boundaries worth keeping.
+- modern/4/33 | Big Ball of Mud | Left alone, structure decays. Plan continuous upkeep.
+
+## modern/5 Books, essays and talks
+- modern/5/1 | The Mythical Man-Month | People and months are not interchangeable. When late, adjust scope and order before adding people.
+- modern/5/2 | No Silver Bullet | Ask whether a remedy treats essential or accidental complexity.
+- modern/5/3 | The Pragmatic Programmer | Principles are for moments of judgment. Fix a broken window when you see it, or at least note it.
+- modern/5/4 | Site Reliability Engineering | Give reliability a target and a budget. Measure toil, then automate it.
+- modern/5/5 | Designing Data-Intensive Applications | Choose data systems by how they behave in failure, and read the definitions behind words like consistency.
+- modern/5/6 | Things You Should Never Do, Part I | Before rewriting, take stock of what the old code protects. Improve in steps.
+- modern/5/7 | Refactoring | Keep changes of structure apart from changes of behavior. Improving without a safety net is gambling.
+- modern/5/8 | Clean Code | Style serves readers. Ask who reads the code, and how, before applying a rule.
+- modern/5/9 | Structure and Interpretation of Computer Programs | Languages come and go, ways of abstracting stay. Building your own small language is an option.
+- modern/5/10 | A Philosophy of Software Design | Before splitting, ask what can be hidden. Judge a part by how much it does behind how simple an interface.
+- modern/5/11 | Software Engineering at Google | Judge by total cost over time and people, not by speed today. Design the retirement too.
+- modern/5/12 | Monolith First | Learn in one piece until the boundaries show, but mind module borders from the start.
+- modern/5/13 | Timeouts, Retries and Backoff with Jitter | Give retries a cap, spacing and jitter, and only for operations that are safe to repeat.
+- modern/5/14 | Chaos Engineering | Prove your safeguards by experiment: break something small, with a way to stop at once.
+- modern/5/15 | Simple Made Easy | Judge "easy now" and "not entangled" separately. The second is what keeps things changeable.
+- modern/5/16 | Hammock Driven Development | Step away before writing a hard design, after listing the problem, the limits and the unknowns.
+- modern/5/17 | Go To Statement Considered Harmful | Let reading order match execution order. Control flow you cannot follow is a design problem.
+- modern/5/18 | The Cathedral and the Bazaar | Release early to learn early, but eyes come only if joining is easy and answers are quick.
+- modern/5/19 | Maker's Schedule, Manager's Schedule | Protect long stretches of time for work that needs focus, and push meetings to the edges.
+- modern/5/20 | Beating the Averages | Judge a tool by using it, and check one company's story against your own conditions.
+- modern/5/21 | Inventing on Principle | Judge an environment by the distance from a change to seeing it.
+- modern/5/22 | Boundaries | Separate computing from side effects and pass values at the border. If a test is hard, suspect the border.
+- modern/5/23 | Dan Luu's Blog | Measure, or go to the source, before believing. Check the conditions and the method too.
+- modern/5/24 | Julia Evans' Blog / Wizard Zines | Learn an unclear mechanism through observation and small experiments, and share the steps.
+- modern/5/25 | Working Effectively with Legacy Code | Before changing code, pin its current behavior with tests. If you cannot, find a seam first.
+- modern/5/26 | Accelerate | Make changes small and frequent. Watch speed and stability together, never to rank people.
+- modern/5/27 | Team Topologies | Design teams as part of the architecture, within what a team can hold in mind.
+- modern/5/28 | Conway's Law / How Do Committees Invent? | To change the structure, change how people are connected.
+- modern/5/29 | Release It! | Every outside connection is an entrance for failure. Build walls that stop it spreading.
+- modern/5/30 | Continuous Delivery | Do painful work more often, and automate it. Promote one build through every stage.
+- modern/5/31 | Domain-Driven Design | Use the words of the business in code. Where they change meaning, suspect a boundary.
+- modern/5/32 | Choose Boring Technology | Spend new technology only where it sets you apart, and write down why the old will not do.
+
+## modern/6 Game design
+- modern/6/1 | Flow / Flow: The Psychology of Optimal Experience | Adjust how much you show and allow to the user's skill, with goal and result always in view.
+- modern/6/2 | Difficulty Curve / Sawtooth | Open features step by step from a safe start, and place rests on purpose.
+- modern/6/3 | Tutorial / Teach by Doing | Teach one thing at a time, in real work, at the moment it is needed.
+- modern/6/4 | Introduce, Test, Twist, Combine | Change one thing at a time and test it alone, before combining.
+- modern/6/5 | Positive and Negative Feedback Loops | Put limits and damping on whatever amplifies itself. Help the slow by opening chances, not by taking from the fast.
+- modern/6/6 | Rubber-Banding / Catch-Up Mechanics | Keep automatic adjustment explainable and capped. Looking fair matters as much as being fair.
+- modern/6/7 | Mechanics, Dynamics, Aesthetics | Judge the rules, the way they are used and the feeling separately, and find the layer to fix first.
+- modern/6/8 | Core Loop | Say the core job in one sentence, and protect the shortest way to it.
+- modern/6/9 | Juice / Game Feel | Respond at once, in proportion to importance, and let people turn the effects down.
+- modern/6/10 | Dynamic Difficulty Adjustment, DDA | Keep adaptive behavior predictable and overridable, and check that the metric has not become the goal.
+
+## modern/7 Architecture and cities
+- modern/7/11 | A Pattern Language | Record a design with when and why it works. A name makes it discussable and reusable.
+- modern/7/12 | Eyes on the Street / The Death and Life of Great American Cities | Let health come from ordinary use: put daily activity where you want problems noticed.
+- modern/7/13 | Four Generators of Diversity | Ecosystems need cheap places to try things. Uniformity buys tidiness with resilience.
+- modern/7/14 | The Image of the City / Legibility | Software needs paths, districts and landmarks too. Show where you are together with the whole.
+- modern/7/15 | Ville Radieuse / Radiant City | Separation of concerns means designing boundaries, not forbidding contact. Design the contact points.
+- modern/7/16 | Modulor | A system of sizes works, if you state whom it assumes and include the others from the start.
+- modern/7/17 | Life Between Buildings / Livet mellem husene | Design the conditions for life before the container. Judge quality by voluntary use.
+- modern/7/18 | CPTED / Crime Prevention Through Environmental Design | Make the legitimate path the easiest one, and make ownership visible.
+- modern/7/19 | Seeing Like a State / High Modernism and Metis | A dashboard is not reality. Leave room for judgment on the ground, exceptions and objections.
+- modern/7/20 | Pattern Network / Scales | Trace a decision down to the details, and check each layer and the whole separately.
+- modern/7/21 | A City Is Not a Tree | A hierarchy is one view. Design the overlaps openly instead of calling them exceptions.
+- modern/7/22 | How Buildings Learn / Shearing Layers | Separate parts that change at different speeds. Never bury a fast layer in a slow one.
+
+## modern/8 Strategy and logistics
+- modern/8/23 | OODA Loop / Observe, Orient, Decide, Act | Get fresh measurements and a frame to read them. A decision is a hypothesis; an action is its test.
+- modern/8/24 | Mission Command | State the purpose, limits and end condition, leave the means open, and share how to judge exceptions.
+- modern/8/25 | Auftragstaktik / Mission-Type Tactics | Autonomy works only after investing in shared understanding. State what is delegated.
+- modern/8/26 | Friction and Fog of War / On War | Leave slack for friction, and a default for missing information. Test simple steps in the field.
+- modern/8/27 | Logistics / Amateurs Talk Tactics, Professionals Talk Logistics | Estimate a feature with its operation and supply. Endurance is part of performance.
+- modern/8/28 | Tooth-to-Tail Ratio | Know the ratio of product to support, and check the supply limit before growing.
+- modern/8/29 | Dispersed and Redundant Supply Chains | Find single points of failure, and keep the alternative routes in daily use.
+- modern/8/30 | Defense in Depth / Reserves | Layer defense, detection and recovery so that they share no weakness, and do not use up the reserve.
+- modern/8/31 | Culminating Point of Attack | Set the conditions for stopping before you expand, and pause before the strength runs out.
+- modern/8/32 | Command and Control / Dispersed Execution | Spread execution, unify words and observation, and let sites run alone for a while.
+
+## modern/9 Biology
+- modern/9/33 | Natural Selection / On the Origin of Species | Offer variety, sift by measurement, and pass on what works. The test environment decides what survives.
+- modern/9/34 | Fitness / Variation, Inheritance, Selection | Do not bet everything on today's optimum. Expect the criteria to change.
+- modern/9/35 | Clonal Selection / Immunological Memory | Detect, amplify, remember: turn past failures into checks that run by themselves next time.
+- modern/9/36 | Self-Tolerance / Central and Peripheral Tolerance | Pair automatic blocking with protection for healthy traffic, and estimate the cost of misfires.
+- modern/9/37 | Ant Foraging / Pheromone Trail | Let old trails fade, and keep some random exploration so that you do not get stuck.
+- modern/9/38 | Stigmergy | Leave visible traces of work in a shared place, with a time and an expiry.
+- modern/9/39 | Social Immunity | Isolate, clean up, and tell everyone. Have both individual and group defenses.
+- modern/9/40 | Homeostasis / Negative Feedback | Design measurement, target, action and delay as one set, and review the target too.
+- modern/9/41 | Complex Adaptive Systems / Self-Organization | Check local rules and how they interact by simulation and observation. Emergence is no excuse for neglect.
+- modern/9/42 | Complexity / Emergence and Adaptation | Before borrowing a concept, pin down its variables, rules and measurements. A metaphor is a hypothesis.
+
+## modern/10 Economics and market design
+- modern/10/43 | Mechanism Design | Write down everyone's incentives, and check how the rules change behavior. Mechanisms beat requests.
+- modern/10/44 | Incentive Compatibility / Revelation Principle | Check that lying pays nobody, and make honest use the easiest path.
+- modern/10/45 | Vickrey Auction / Vickrey-Clarke-Groves | Judge pricing and priority rules by how people will report. The optimal in theory may not be runnable.
+- modern/10/46 | Stable Matching / Deferred Acceptance | In assignment, look for stability as well as efficiency. Who proposes shapes the outcome.
+- modern/10/47 | Market Thickness, Congestion, Safety | Design participation, capacity and safety for honest users as one set.
+- modern/10/48 | The Market for Lemons / Adverse Selection | Where quality is invisible, provide signals that can be verified, or the good leave.
+- modern/10/49 | Moral Hazard / Principal-Agent Problem | When delegating, pair responsibility for results with the ability to observe actions.
+- modern/10/50 | Externalities | List who is affected, and put outside costs into the price or the score.
+- modern/10/51 | Public Goods / Free Rider / Tragedy of the Commons | Shared code lacks keepers, and shared infrastructure gets overused. State who pays and how to use it.
+- modern/10/52 | Signaling / Job Market Signaling | Check that a metric is easier to meet for those who truly have the quality.
+
+## modern/11 Craft and preparation
+- modern/11/53 | Dandori Hachibu / Preparation Is Eight-Tenths of the Work | Line up conditions, order and the definition of done before building.
+- modern/11/54 | Order of Preparation Checks | Check the flow, then the quality conditions, then the resources, and announce changes before starting.
+- modern/11/55 | Surface Protection | Protect what you will not touch first. Not breaking the rest is part of quality.
+- modern/11/56 | Protection for Later Processes | Count the state at handover as part of being done.
+- modern/11/57 | 5S / Seiri, Seiton, Seiso, Seiketsu, Shitsuke | Define what normal looks like, so that a deviation shows at a glance.
+- modern/11/58 | Fixed Location and Visual Management | Fix the place, the name and the maximum amount, and let routine cleaning reveal faults.
+- modern/11/59 | Poka-Yoke / Mistake-Proofing | Make mistakes impossible to make, instead of writing warnings.
+- modern/11/60 | Kanban / Pull System | Limit work in progress, and let finishing pull the next piece.
+- modern/11/61 | Just-In-Time, JIT | Tie supply to demand, but level the peaks and keep something in reserve.
+- modern/11/62 | Standardizing Setup Know-How | Write the procedure from one case that worked, fix it at every use, and turn judgment into checks.
+- modern/11/63 | SMED / Single-Minute Exchange of Die | Separate what needs a stop from what can be done before it. Then make batches smaller.
+
+## classics/1 Search with few tries
+- classics/1 | Egg Drop Problem | When failing is expensive, decide how many failures you can afford, then choose the step size.
+- classics/2 | Counterfeit Coin / Balance Puzzle | Get the most from each test: run first the one that shrinks the suspects whatever its result.
+- classics/3 | Poisoned Wine / Binary Encoding | Encode suspects in bits, and parallel tests point to the culprit in one round.
+- classics/4 | Binary Search | Halve the range: find the bad commit, a limit, or turn optimization into "is this value possible?".
+- classics/5 | Exponential Search | When the range is unknown, keep doubling.
+- classics/6 | Interpolation Search | If you assume how the data is spread, have a fallback for when it is not.
+- classics/7 | Prisoners and Hats | A one-bit summary restores one missing piece, as parity does.
+- classics/8 | 100 Prisoners and a Light Bulb | Tiny shared state is enough if one collector counts and everyone is counted exactly once.
+- classics/9 | 100 Prisoners and Boxes | Odds you cannot raise one by one can be correlated. The flip side: failures are rarely independent.
+- classics/10 | Secretary Problem | When you cannot go back, fix in advance when to stop looking. Check that the assumptions hold.
+- classics/11 | Monty Hall Problem | Read data together with how it was produced: what is logged, and what never is?
+- classics/12 | Birthday Paradox | With N values, collisions become likely near the square root of N. Size hashes and IDs by the square of the count.
+- classics/13 | Two Envelopes Problem | Write down the hidden distribution before using an average. Distrust "unknown, so fifty-fifty".
+- classics/14 | Ski Rental Problem | Without a forecast, switch once you have paid as much as the switch costs.
+- classics/15 | Online Algorithms / Competitive Ratio | Compare with the best possible in hindsight to see how much room is left.
+
+## classics/2 Sorting and the shape of data
+- classics/16 | Bitonic Sort | Do more work in total to gain regularity and parallelism, as on GPUs or in constant time.
+- classics/17 | Quicksort | Independent parts can run in parallel. Pair a method that is fast on average with a guard for the worst case.
+- classics/18 | Merge Sort | Choose it for data larger than memory, for merging sorted streams, and when stability matters.
+- classics/19 | Heap / Priority Queue | Keep only as much order as you need: schedulers, timers, shortest paths.
+- classics/20 | Quickselect | For a median or the top k, do not sort everything. Are you doing more than was asked?
+- classics/21 | Median of Medians | Guarantees the worst case, at a price. Use random pivots normally, and switch only when they go bad.
+- classics/22 | Next Permutation | Derive the next from the current instead of storing all. That lets you pause and resume.
+- classics/23 | Fisher-Yates Shuffle | Looking random is not being uniform. For a small n, count how often every order appears.
+- classics/24 | Reservoir Sampling | Sample a stream in fixed memory, correct at whatever moment it ends.
+- classics/25 | Skip List | Trading strictness for probability can simplify code, and local updates suit concurrency.
+- classics/26 | Red-Black Tree / AVL Tree | Small local repairs can guarantee a property of the whole.
+- classics/27 | B-Tree | Find the unit that dominates the cost (disk, round trip, cache miss) and size the data to it.
+- classics/28 | Log-Structured Merge Tree | Reads, writes and space cannot all be best. Let the workload decide which one gives.
+- classics/29 | Trie | Use the inside of the key instead of comparing whole keys.
+- classics/30 | Union-Find / Disjoint Set Union | Improve the structure while reading it, so that the next read is faster.
+- classics/30-1 | Comparison Sort Lower Bound / Radix Sort | Near a lower bound, stop polishing. Change the assumption, for example by not comparing.
+
+## classics/3 Invariants
+- classics/31 | Eulerian Path | Drop what does not matter to the question. Also gives tests that cross every transition once.
+- classics/32 | 15 Puzzle Parity | Reject the impossible with a cheap test before an expensive search. Invariants make good assertions.
+- classics/33 | Mutilated Chessboard | A matching total does not mean matching parts. Check the balance of pairs.
+- classics/34 | Tower of Hanoi | A feel for recursion and for exponential growth.
+- classics/35 | Eight Queens | Order decisions so that violations show as early as possible.
+- classics/36 | Knight's Tour | Decide the most constrained thing first, with backtracking behind the heuristic.
+- classics/37 | Type Systems as Invariants | Make illegal states impossible to express, and runtime checks fall away.
+- classics/38 | Pigeonhole Principle | Collisions will happen, so design for them. Also exposes impossible demands, such as compressing everything.
+- classics/39 | Catalan Numbers | Recognize the same structure, and reuse a known solution. Growth near 4^n says when listing all is hopeless.
+- classics/40 | Fibonacci / Golden Ratio | Naive recursion is exponential; saving results makes it linear.
+- classics/40-1 | Loop Invariant | Write the invariant of a tricky loop first, and keep it as an assertion.
+
+## classics/4 Graphs and paths
+- classics/41 | Dijkstra's Algorithm | Cheapest path first. Negative weights break the proof, so check the assumption.
+- classics/42 | A* Search | Add knowledge of the problem without losing correctness.
+- classics/43 | Bellman-Ford | Repeating a simple step is provably right once you can bound the repeats.
+- classics/44 | Minimum Spanning Tree | Connect everything at the least cost. A building block for clustering and approximation.
+- classics/45 | Max Flow / Min Cut | Widening anything but the bottleneck adds nothing.
+- classics/46 | Bipartite Matching | When everything looks taken, rearranging can still free a place.
+- classics/47 | Stable Marriage / Gale-Shapley | The choice of who proposes decides who benefits.
+- classics/48 | Traveling Salesman Problem | For a hard problem, choose the method by size and by the precision you need.
+- classics/49 | Hamiltonian Path / Clique / Independent Set | If a known hard problem reduces to yours, yours is as hard. Then approximate, restrict or stay small.
+- classics/50 | Vertex Cover / Set Cover | Even when the exact answer is out of reach, a bound on the worst case may not be.
+- classics/51 | Four Color Theorem | Coloring solves conflicts such as registers and timetables, and raises the question of trusting the prover.
+- classics/52 | Voronoi Diagram / Delaunay Triangulation | Divide space by the nearest point: meshes, neighbors, placement.
+- classics/53 | Convex Hull | The right order can make the rest easy.
+- classics/54 | Closest Pair of Points | Prove from the properties which pairs need no comparing, and the cost drops by orders of magnitude.
+- classics/55 | Quadtree / Octree / BVH | Narrow down with a cheap rough test, and spend the exact one on what is left.
+- classics/55-2 | BFS / DFS | Change one data structure and the character of the search changes.
+- classics/55-3 | Topological Sort | Order by dependency. Whatever comes out together can run in parallel.
+
+## classics/5 Dynamic programming
+- classics/56 | Knapsack Problem | Choosing under a capacity. The cost may depend on the size of the numbers, not just their count.
+- classics/57 | Edit Distance / Levenshtein | How many edits apart: spelling, fuzzy search, sequences.
+- classics/58 | Longest Common Subsequence | The theory behind diff and merge.
+- classics/59 | Coin Change | Greedy may work on familiar examples and still be wrong in general.
+- classics/60 | Rod Cutting | Splitting on the first move makes the recurrence easy to find.
+- classics/61 | Matrix Chain Multiplication | The order of joining changes the cost enormously. With floats, it changes the rounding too.
+- classics/62 | Optimal Binary Search Tree | Balance for the worst case and speed for actual use are different goals.
+- classics/63 | Memoization / Tabulation | Reuse only what the same input always produces. Put hidden inputs into the key.
+- classics/64 | Divide and Conquer / Master Theorem | See which level of the recursion dominates before you write it.
+- classics/65 | Amortized Analysis | Cheap overall can still be slow once. Check the worst case if response time matters.
+- classics/66 | Tail Recursion / Continuation-Passing Style | Tail calls are not optimized everywhere. Rewrite as a loop when it matters.
+- classics/67 | Lazy Evaluation | Do not compute until needed, but watch the order of effects, late errors and piled-up memory.
+- classics/67-1 | Longest Increasing Subsequence | Rethinking which state to remember lowers the cost further. Finds what need not move.
+- classics/67-2 | Maximum Subarray / Kadane's Algorithm | If only the previous state is used, the whole table is unnecessary.
+
+## classics/6 Greedy methods and scheduling
+- classics/68 | Interval Scheduling | Take whatever ends first. Once jobs have different values, use dynamic programming.
+- classics/69 | Interval Partitioning | Capacity is set by the largest overlap, not by the total count.
+- classics/70 | Huffman Coding | Short for the frequent, long for the rare.
+- classics/71 | Fractional Knapsack | Whether a resource can be divided changes how hard the problem is.
+- classics/72 | Greedy Counterexamples | Compare with brute force on small inputs. Finding no counterexample is not a proof.
+- classics/73 | Alpha-Beta Pruning | Skip work that provably cannot change the result. Trying good candidates first helps more.
+- classics/74 | Monte Carlo Tree Search | Can be stopped at any time with the best so far.
+- classics/75 | Multi-Armed Bandit / UCB | Spends fewer trials on bad options, but the skewed data rules out ordinary statistics.
+- classics/75-1 | Earliest Deadline First | The best order depends on what you minimize: deadlines here, short jobs first for the average.
+- classics/75-2 | List Scheduling / Graham's Algorithm | Hand out the big jobs first, so that none is left over at the end.
+
+## classics/7 Information, codes and compression
+- classics/76 | Huffman Coding / Entropy | Tells how far data can shrink, and why compressed or encrypted data will not.
+- classics/77 | Run-Length Encoding | Look at the data first. Long runs compress with almost no effort.
+- classics/78 | LZ77 / LZ78 | Point back to what has already appeared: compression, deltas, deduplication.
+- classics/79 | Hamming Code | Design a check that says where the error is, not only that there is one.
+- classics/79-2 | Noisy-Channel Coding Theorem | Know the theoretical limit, then see how much room is left. Reliable systems from unreliable parts.
+- classics/80 | Reed-Solomon Code | Survives losses with less space than plain copies.
+- classics/81 | Checksum / CRC | Catches accidents, not attackers. Against tampering, use a MAC or a signature.
+- classics/82 | Parity / RAID | Protects against a dead disk, not against deletion. It is not a backup.
+- classics/83 | Bloom Filter | Says "definitely not here" cheaply. The basic form cannot delete.
+- classics/84 | Count-Min Sketch / HyperLogLog | Decide the precision you need first, and counting becomes very cheap.
+- classics/85 | Compressed Sensing | You need not capture everything and then compress it.
+- classics/86 | Fourier Transform / Convolution | Move to a form in which the operation is easy. Fast convolution and multiplication.
+- classics/86-2 | Nyquist-Shannon Sampling Theorem | Sample too coarsely and the false signal cannot be told apart later. Filter first.
+- classics/87 | Error Diffusion / Dithering | Carry the error on to the next one instead of dropping it.
+
+## classics/8 Cryptography and number theory
+- classics/88 | Euclidean Algorithm | Shrinks fast by taking remainders. Extended, it gives modular inverses.
+- classics/89 | Chinese Remainder Theorem | Split one large calculation into independent small ones, then put it back together.
+- classics/90 | Fermat's Little Theorem / RSA | The basis of public keys. Never use the textbook form; use a proven library with padding.
+- classics/91 | Discrete Logarithm / Elliptic Curve | The choice of structure decides the efficiency.
+- classics/91-2 | Diffie-Hellman Key Exchange | Agree on a key in public, but always verify who is on the other side.
+- classics/92 | Miller-Rabin Primality Test | When repeating lowers the error as far as you like, probability is reliable enough.
+- classics/93 | Zero-Knowledge Proof | Hand over only what the check really needs.
+- classics/94 | Shamir's Secret Sharing | Do not let one person or place hold all the power.
+- classics/95 | Hashing / Pigeonhole Principle | For tampering, use a cryptographic hash, not the fast one from a hash table.
+- classics/95-2 | Merkle Tree | Compare from the root, and visit only what differs.
+
+## classics/9 Concurrency and consensus
+- classics/96 | Dining Philosophers | Fix one global order for locks. "Never stops" and "everyone advances" are different demands.
+- classics/97 | Producer-Consumer | Decide first what happens when the queue is full: wait, drop or refuse.
+- classics/98 | Banker's Algorithm | Grant only what still leaves a safe way to finish.
+- classics/99 | Two Generals Problem | No number of messages gives certainty. Design for "I do not know whether it worked".
+- classics/100 | Byzantine Generals Problem | How many machines you need depends on the faults you assume, lies included.
+- classics/101 | Paxos / Raft (Consensus) | Use an odd number: four machines survive no more failures than three.
+- classics/102 | CAP Theorem | Under a partition you must choose. Even without one, consistency costs delay.
+- classics/103 | FLP Impossibility | An impossibility tells you where an assumption has to go, such as a timeout.
+- classics/103-2 | Lamport Clock | Order events by counting, not by wall clocks.
+- classics/104 | Vector Clocks | Shows whether two versions conflict or one follows the other.
+- classics/105 | Conflict-free Replicated Data Types | Everyone converges, though not always to what the user meant.
+- classics/106 | Gossip Protocol | Spreads news without a center, for information that may arrive late.
+- classics/107 | Consistent Hashing | Design from the start how much moves when a machine comes or goes.
+- classics/108 | Power of Two Choices | Look at two at random and take the emptier one. A little information goes far.
+- classics/109 | Two-Phase Commit / Saga | Undoing step by step exposes intermediate states, so the business must tolerate them.
+- classics/110 | Idempotency / Exactly-Once | Save the result and the "done" mark in the same transaction.
+- classics/111 | Event Sourcing / CQRS | Keep the history where it has value, and plan for changing event formats and lagging reads.
+- classics/112 | Immutable / Persistent Data Structures | What cannot be changed can be shared without locks.
+
+## classics/10 Probability, statistics and learning
+- classics/113 | Monte Carlo / Las Vegas Algorithms | Lower the chance of error as far as you like by repeating.
+- classics/114 | Simulated Annealing | Accept getting worse for a while, to escape a dead end.
+- classics/115 | Genetic Algorithms | Success depends on how solutions are encoded and scored.
+- classics/116 | Bayesian Updating | When something is rare, most alarms are false even with a good detector.
+- classics/117 | Kalman Filter | Keep an estimate and its uncertainty instead of all the past data.
+- classics/118 | Particle Filter | Trade precision for cost with the number of particles. It suffers in high dimensions.
+- classics/119 | HMM / Viterbi Algorithm | Find the most likely hidden sequence behind what you saw.
+- classics/120 | Expectation-Maximization | No promise of the global best, so start from several places.
+- classics/121 | k-means / PCA / SVD | Results depend on the starting point and on the scale of the variables.
+- classics/122 | Exploration vs Exploitation | Only exploiting locks you into whatever looked good first.
+- classics/122a | Markov Chain Monte Carlo / Metropolis-Hastings | Samples are correlated, so check convergence and the effective number.
+- classics/122b | Gradient Descent / Backpropagation | Computing in the other direction can change the cost completely, and pays in memory.
+
+## classics/11 Systems and performance
+- classics/123 | LRU / Page Replacement | Cycling over slightly more than fits makes almost every access miss.
+- classics/124 | Cache Locality | The same operation count can differ tenfold by how memory is touched.
+- classics/125 | Garbage Collection | Memory still leaks if you keep references you no longer need.
+- classics/126 | Memory Fragmentation | Watch the largest free block, not only the total.
+- classics/127 | Branch Prediction / Speculative Execution | Remove branches that cannot be predicted. Undone work can still leave traces.
+- classics/128 | Amdahl's Law | Work out the best possible speedup from the share of the time, before starting.
+- classics/129 | Little's Law | Measure two of arrivals, time and number inside, and you have the third.
+- classics/130 | Queueing Theory | Near full use, a little more load makes waiting explode. Slack is not waste.
+- classics/131 | Exponential Backoff / Jitter | Cap the wait and the number of tries, and retry only what is safe to repeat.
+- classics/132 | Token Bucket / Leaky Bucket | The average rate and the allowed burst are separate settings.
+- classics/133 | Circuit Breaker / Bulkhead | A slow failure is often worse than a fast one. Give each dependency its own pool.
+- classics/134 | Thrashing | Under overload, doing fewer things at once can finish sooner.
+
+## classics/12 Strings and numerics
+- classics/135 | Knuth-Morris-Pratt | Do not throw away what a failed match has told you.
+- classics/136 | Boyer-Moore | Not reading beats reading quickly.
+- classics/137 | Rabin-Karp / Rolling Hash | Filter with a cheap test, confirm with the expensive one.
+- classics/138 | Suffix Array | Many searches over text that rarely changes repay preprocessing.
+- classics/139 | Exponentiation by Squaring | Find the property an operation needs, and the count drops from n to log n.
+- classics/140 | Karatsuba / Strassen | Plain methods win on small inputs, so switch by size.
+- classics/141 | Floating-Point Error / Kahan Summation | The order of adding floats changes the answer. For money, use integers or decimals.
+- classics/142 | Interval Arithmetic / Arbitrary Precision | Intervals bound the error but widen. More digits alone guarantee nothing.
+- classics/143 | Runge-Kutta Methods | Make each step better, not just smaller.
+- classics/144 | Bézier Curve / Spline | Smoothness and local editing together are the point of the design.
+- classics/145 | Ray Casting / Collision Detection | The rough test must miss nothing, and the exact one removes false hits. Settle the edge cases first.
+- classics/145a | Newton's Method | Cap the iterations, and combine it with a slow but sure method.
+
+## classics/13 Game theory and decisions
+- classics/146 | Prisoner's Dilemma | Build a structure in which cooperating pays. History and reputation turn one round into many.
+- classics/147 | Nash Equilibrium | Change the rules so that the wanted behavior is the equilibrium, instead of asking for it.
+- classics/148 | Vickrey Auction / Mechanism Design | Remove the gain from lying rather than detecting lies.
+- classics/149 | Minimax | Choose by "at worst, this much", not by "if all goes well".
+- classics/150 | Assignment Problem / Hungarian Algorithm | Transform the problem into an easier one with the same answer.
+- classics/151 | Linear Programming / Duality | Read not only the best answer but which limit costs you how much.
+- classics/151-3 | Arrow's Impossibility Theorem | There is no perfect way to merge rankings. Say what you gave up.
+
+## classics/14 The limits of computing
+- classics/152 | Halting Problem | Only "always and exactly" is impossible. Use timeouts, "unknown", or a restricted language.
+- classics/153 | Gödel's Incompleteness Theorems | Every check stands on something. State what you trust.
+- classics/154 | SAT / NP-Completeness / Reduction | If a hard problem reduces to yours, stop looking for the perfect method. If yours reduces to SAT, use a solver.
+- classics/155 | Lambda Calculus / Type Inference | Keep the core small. Limiting expressiveness buys automation.
+- classics/156 | Monads / Continuations | Push repeated error checks and callbacks into the rule for combining.
+- classics/156-2 | Rice's Theorem | Every analysis of behavior misses, false-alarms, says "unknown" or limits its scope. Know which.
+- classics/156-3 | Universal Turing Machine | Behavior passed as data adds features, but a config language that grows too strong becomes hard to analyze.
+
+## classics/15 Logic puzzles
+- classics/157 | Wolf, Goat and Cabbage | List the states and the forbidden ones, then search. No intuition needed.
+- classics/158 | Missionaries and Cannibals | Check the invariant on every part of the split, not just one side.
+- classics/159 | Jealous Husbands | Sometimes the limit is about who is with whom, not about how many.
+- classics/160 | Bridge and Torch | Always using the fastest is not optimal. Overlap the slow jobs.
+- classics/161 | Knights and Knaves | Negate conditions by the rules of logic, not by how the sentence sounds.
+- classics/162 | Two Guards / Two Doors | An unreliable source still gives a certain signal if you know how it errs.
+- classics/163 | Knights, Knaves and Normals | Make "unknown" a state of its own.
+- classics/164 | Transylvania Puzzles | Two errors can cancel out. Check the inner state apart from the output.
+- classics/165 | Cheryl's Birthday | "I do not know", or a missing log line, is information too.
+- classics/166 | Muddy Children | Everyone knowing is not the same as everyone knowing that everyone knows.
+- classics/167 | Sum and Product Puzzle | Saying only "I can tell" or "I cannot" narrows the candidates without revealing the data.
+- classics/168 | Zebra Puzzle | A table of candidates plus propagation beats brute force.
+- classics/169 | Wheat and Chessboard | Exponential work looks fine on small inputs, and then eats everything.
+- classics/170 | Three Utilities Problem | Some tangles cannot be untangled by drawing. Change the structure.
+- classics/171 | Handshake Party | Settle the extreme values first, and the same problem returns smaller.
+- classics/172 | Unexpected Hanging Paradox | A spec that includes people's predictions of it can contradict itself.
+- classics/173 | Liar and Barber Paradoxes | A condition you can write may have nothing that meets it. Limits on self-reference prevent that.
+- classics/174 | Golf Balls in a School Bus | Theoretical and usable capacity differ by overhead. State the factor.
+- classics/175 | Why Are Manhole Covers Round? | Name the property that gives safety, and you can judge the alternatives.
+- classics/176 | How Would You Move Mount Fuji? | Split a huge move into volume, rate, parallelism and the way back.
+- classics/177 | Three Switches and a Light Bulb | With one look only, use side traces such as time or heat.
+- classics/178 | Burning Ropes | If progress is unreliable, build on events that are certain, such as finishing.
+- classics/179 | 25 Horses Puzzle | When comparing is expensive, prune by the order you know. Do not sort everyone.
+- classics/180 | Water Jugs Problem | In a small state space, breadth-first search is sure and gives the shortest way.
+- classics/181 | Pirate Gold Puzzle | Work back from the last step to see what each party will accept. Tie rules matter.
+- classics/182 | Camel and Bananas | When moving costs something, relay points and load sizes decide how much arrives.
+- classics/183 | Man Asks for Water, Bartender Points a Gun | Find the real purpose behind the requested means.
+- classics/184 | Elevator Puzzle | A strange usage pattern may be a sign that something is hard to use.
+- classics/185 | Man Pushes Car to Hotel | Check whether the same word means something else here.
+- classics/186 | Truck Stuck Under Bridge | Before fighting a fixed limit, look for something of your own to loosen.
+- classics/187 | Surgeon's Son | Assumptions about users end up in validation, defaults and wording.
+- classics/188 | Nine Dots Puzzle | Check whether you added a rule that nobody wrote.
+- classics/189 | Hexaflexagon | The visible screen is not the only state. Test the hidden ones and how to reach them.
+- classics/190 | Soma Cube | Merge symmetric cases and place the most constrained piece first.
+- classics/191 | Conway's Game of Life: Glider | Simple local rules can surprise. Run it and watch.
+- classics/192 | Nontransitive Dice | A comparison that is not transitive breaks sorting.
+- classics/193 | Missing Dollar Paradox | In a reconciliation, separate payer from payee, and do not count an item twice.
+
+## classics/16 Classic mathematics
+- classics/194 | Ramsey Numbers | Past a certain size, some pattern always appears.
+- classics/195 | Erdős–Szekeres Monotone Subsequence | Label the elements, count the labels, and the structure of the whole is guaranteed.
+- classics/196 | van der Waerden's Theorem | Long logs show regular patterns even at random. Rule out chance first.
+- classics/197 | Probabilistic Method | Take the average of random solutions as a baseline: something at least that good exists.
+- classics/198 | Lovász Local Lemma | If each limit touches few others, a solution likely exists. Redraw only the broken ones.
+- classics/199 | Linearity of Expectation | Split a total into expected parts and ignore correlation, but not for variance or the worst case.
+- classics/200 | Coupon Collector's Problem | Random tests need n log n tries to cover n cases. Aim at the last ones directly.
+- classics/201 | Balls into Bins / Maximum Load | Plan for the fullest box, not the average. Choosing the emptier of two flattens it.
+- classics/202 | Inclusion–Exclusion Principle | Correct for each level of overlap, or remove duplicates first when there are many sets.
+- classics/203 | Derangements | About 37% of shuffles leave nobody in place. To move everyone, shuffling alone is not enough.
+- classics/204 | Stirling and Bell Numbers | The number of groupings outgrows every exponential. List them only for small n.
+- classics/205 | Integer Partitions | Add one kind of part at a time, and count without listing.
+- classics/206 | Generating Functions | Move to a form where the work is easy, solve it there, and come back.
+- classics/207 | Stars and Bars | Encode choices as a string of symbols, one to one.
+- classics/208 | Sperner's Theorem | Even keeping only maximal combinations can blow up exponentially.
+- classics/209 | Dilworth's Theorem | You need as many lanes as the most mutually independent tasks, and no more.
+- classics/210 | Hall's Marriage Theorem | When assignment fails, look for the group that shares too few options.
+- classics/211 | Kőnig's Theorem | On two sides, the best answer comes with a proof that it is the best.
+- classics/212 | Birkhoff–von Neumann Theorem | Turn a schedule in fractions into concrete ones, by time slices or by chance.
+- classics/213 | Erdős–Ko–Rado Theorem | Sharing one fixed member is optimal in number, but a single point of failure.
+- classics/214 | Mantel's Theorem | To connect the most without triangles, split evenly in two.
+- classics/215 | Turán's Theorem | Under a forbidden structure, a symmetric and even design shows the limit.
+- classics/216 | Dirac's Theorem / Hamiltonian Cycle | Similar problems can differ hugely in cost. Classify yours, and check what your input satisfies.
+- classics/217 | Cayley's Formula / Prüfer Sequences | A tight encoding also makes unbiased random generation easy.
+- classics/218 | Planar Graphs / Euler's Formula | Whether lines must cross depends on the structure, not on the drawing.
+- classics/219 | Pick's Theorem | On integer points, twice the area is an integer. Stay in integers and avoid rounding.
+- classics/220 | Helly's Theorem | If convex limits conflict, a small group of them already does. Report that group.
+- classics/221 | Happy Ending Problem | Small cases hint at a formula but do not prove it. A finite case can be checked by machine.
+- classics/222 | Sylvester–Gallai Theorem | Take the smallest counterexample before you investigate.
+- classics/223 | Prime Number Theorem | Estimate how many tries finding a prime will take.
+- classics/224 | Bertrand's Postulate | A prime always lies within twice your target, so the search ends.
+- classics/225 | Dirichlet's Theorem on Arithmetic Progressions | Primes of the form you need never run out.
+- classics/226 | Wilson's Theorem | Correct in theory can be useless in cost. Judge the two separately.
+- classics/227 | Quadratic Reciprocity | Swap and reduce, again and again, and a large problem collapses.
+- classics/228 | Sum of Two Squares Theorem | A problem that is awkward here may be easy in a wider number system.
+- classics/229 | Chernoff Bound / Concentration Inequalities | Repeat and take the majority, and errors vanish exponentially. You can compute how often.
+- classics/230 | Law of Large Numbers / Central Limit Theorem | Half the error takes four times the samples. Check first whether the tails are heavy.
+- classics/231 | Pólya's Random Walk Recurrence | Random search depends strongly on dimension. Do not extrapolate from low to high.
+- classics/232 | Erdős–Rényi Random Graph | "Mostly connected" and "all connected" need different densities.
+- classics/233 | Branching Process / Galton–Watson | Whether retries die out or explode depends on how many each one causes. Keep it below one.
+- classics/234 | Buffon's Needle | You can estimate by random trials, but precision grows only with the square root.
+- classics/235 | St. Petersburg Paradox | With heavy tails, rare extremes rule the average. Use the median and quantiles.
+- classics/236 | Bayes' Theorem / Base Rate | For rare events, judge alarms by the number of false ones, not by the rate.
+- classics/237 | Brooks' and Vizing's Theorems | The most conflicts any one has, plus one, is always enough.
+- classics/237-4 | Chinese Remainder Theorem | Compute small independent parts and restore the whole at the end.
+
+## classics/17 Laws, UX, bias, TRIZ and estimation
+- classics/238 | Brooks's Law | When late, first cut scope, move the date or split off work, before adding people.
+- classics/238-2 | No Silver Bullet | Ask which complexity a tool removes, and what share of the total that is.
+- classics/239 | Conway's Law | Design module borders and team borders together.
+- classics/240 | Goodhart's Law | Once a metric is the target, it stops measuring. Use it to diagnose.
+- classics/241 | Parkinson's Law | Cut work small, and fix the deadline and "done" first.
+- classics/242 | Hofstadter's Law | Give a range, not a point, and revisit it often.
+- classics/243 | Gall's Law | Grow from something simple that works.
+- classics/243-2 | Chesterton's Fence | Find out why the odd code is there before removing it, and write the reason if it stays.
+- classics/244 | Hyrum's Law | Someone depends on behavior you never promised. Hide it, or randomize it early.
+- classics/245 | Postel's Law / Robustness Principle | Send strictly. If you accept loosely, log it and tighten step by step.
+- classics/246 | Pareto Principle | Measure the distribution and start with what dominates.
+- classics/247 | Law of Leaky Abstractions | Know at least how the layer below fails and how fast it is.
+- classics/248 | Fitts's Law | Make the main controls large and close.
+- classics/249 | Hick-Hyman Law | Show fewer choices at once, with a suggestion.
+- classics/250 | Miller's Law | Group items and show them again rather than relying on memory. It is no rule about seven menu items.
+- classics/251 | Jakob's Law | Follow convention for the basics, and innovate in one place.
+- classics/252 | Doherty Threshold | Answer within 400 ms, and show progress for the rest.
+- classics/253 | Tesler's Law / Conservation of Complexity | Complexity does not vanish. Say who takes it, and what that costs.
+- classics/254 | Peak-End Rule | Invest in the worst moment and in the ending.
+- classics/255 | Serial Position Effect | Put what matters first or last.
+- classics/256 | Von Restorff Effect | Make one main action stand out, and not by color alone.
+- classics/257 | Zeigarnik Effect | Show the one unfinished thing to do next.
+- classics/258 | Aesthetic-Usability Effect | "It looks easy" is not a test. Measure success, time and errors.
+- classics/259 | Confirmation Bias | Write what would prove you wrong before you see the result.
+- classics/260 | Anchoring Effect | Collect estimates hidden, then reveal them together.
+- classics/261 | Sunk Cost Fallacy | Ask: would I choose this today, starting from here?
+- classics/262 | Availability Heuristic | Prioritize by recorded frequency and impact, not by impression.
+- classics/263 | Planning Fallacy | Start an estimate from how long similar work really took.
+- classics/264 | Survivorship Bias | Collect the failures and dropouts too, and suspect the logs that never arrived.
+- classics/265 | Dunning-Kruger Effect | Calibrate ability by measuring, not by asking.
+- classics/266 | Curse of Knowledge | Have someone without the background try it.
+- classics/267 | IKEA Effect | Judge your own design and the existing one by the same measure.
+- classics/268 | TRIZ Technical Contradiction and Contradiction Matrix | Write the conflict as a pair: what improves, what gets worse. Then look for a way to have both.
+- classics/269 | TRIZ Physical Contradiction and Separation | Do not settle for one value. Separate by time, place or condition.
+- classics/270 | TRIZ Ideal Final Result and Ideality | Before adding checks, look for a design in which the problem cannot exist.
+- classics/271 | TRIZ 40 Inventive Principles | Pick a few, such as split, do it beforehand or reverse it, and turn them into proposals.
+- classics/272 | Fermi Estimation | Break it into factors and note where each comes from.
+- classics/273 | Latency Numbers Every Programmer Should Know | First count how many times you cross which layer. Then measure what matters yourself.
+- classics/274 | Order-of-Magnitude and Back-of-the-Envelope Calculation | Work in powers of ten, and see whether a factor of three would change the conclusion. Add the peak.
+- classics/275 | Pólya's Four Phases | Write unknowns and conditions first, and afterwards check the result and what can be reused.
+- classics/276 | Pólya's Analogy and Related Problem | Try the method on a small known case, and list how yours differs.
+- classics/277 | Pólya's Working Backwards | Start from the wanted output and work backwards.
+- classics/278 | Pólya's Specialization, Generalization and Inventor's Paradox | Try the smallest and the extreme case. If special cases pile up, try the general one.
+- classics/279 | Pólya's Auxiliary Elements, Figures and Notation | Change the notation: a diagram, a type, a name for something in between.
+- classics/280 | Information Hiding | Draw a boundary around each decision that may change.
+- classics/281 | Don't Repeat Yourself | One place to change per rule. Do not merge code that only looks alike.
+- classics/282 | Keep It Simple, Stupid | Prefer what a reader can verify over what is clever.
+- classics/283 | You Aren't Gonna Need It | Build what is needed now, and keep the code easy to change.
+- classics/284 | SOLID Principles | Apply them along the lines where change really happens.
+- classics/285 | Separation of Concerns, Coupling and Cohesion | Count how many modules one change touches.
+
+## classics/18 Security, reliability and performance
+- classics/286 | Buffer Overflow | Check the length of outside input at the border, and default to memory safety.
+- classics/287 | Morris Worm | Close known holes, bad defaults and weak logins together, and cap anything that copies itself.
+- classics/288 | SQL Injection | Keep code and data apart in the syntax. Never build commands by joining strings.
+- classics/289 | Cross-Site Scripting, XSS | Encode for the place where the text will appear.
+- classics/290 | Cross-Site Request Forgery, CSRF | Check that the user meant it, not only that they are logged in.
+- classics/291 | Time-of-Check to Time-of-Use, TOCTOU | Check and use the same handle, with no name lookup in between.
+- classics/292 | Buffer Over-Read / Heartbleed | Compare any length the other side claims with the data you really have.
+- classics/293 | Confused Deputy | Keep track of on whose authority, and on whose choice of target, you act.
+- classics/294 | Path Traversal | Normalize the path, then check that it stays inside. Do not rely on removing bad strings.
+- classics/295 | Side-Channel Attack | The right output is not enough if time or resources reveal the secret.
+- classics/295-1 | Principle of Least Privilege | Grant only what, how and how long is needed, and plan for the breach.
+- classics/295-2 | Kerckhoffs's Principle | Keep the secret in a replaceable key, and stay safe with the design public.
+- classics/295-3 | Reflections on Trusting Trust | Trust covers the compiler, the dependencies and the delivery too. Check by independent means.
+- classics/296 | Timeout and Deadline Propagation | Give every outside call a deadline, shared along the whole chain.
+- classics/297 | Load Shedding | Under overload, refuse early by priority instead of accepting and stalling.
+- classics/298 | Graceful Degradation | Decide for each dependency what you will do without.
+- classics/299 | Retry Storm and Retry Budget | Retries are extra load. Budget them, in one place.
+- classics/300 | Thundering Herd | Spread out times and expiries that many share.
+- classics/301 | Metastable Failure | Removing the cause is not enough if the loop feeds itself. Cut the load.
+- classics/302 | Cascading Failure / Health-Check Death Spiral | Check that reacting to a failure does not shrink what is left.
+- classics/303 | Poison Message and Dead-Letter Queue | Limit the tries and set the bad one aside, so that it does not block the rest.
+- classics/303-1 | Circuit Breaker | Stop calling what keeps failing, and probe for recovery with a few tries.
+- classics/304 | Chaos Monkey | Cause unavoidable failures on purpose, small and in working hours.
+- classics/305 | Steady-State Hypothesis and Blast Radius | Inject faults as an experiment, with a hypothesis, a measure and a stop.
+- classics/306 | Game Day and Failure Injection Testing | Trust a recovery plan once it has worked in a realistic drill.
+- classics/307 | Availability Zone / Region Failure Simulation | Test the loss of a part, a zone and a region, each for real.
+- classics/308 | Eight Fallacies of Distributed Computing | A remote call can fail, lag, repeat and cost. It is not a local function.
+- classics/309 | Clock Skew | Measure durations with a monotonic clock, and allow for error between machines.
+- classics/310 | Gray Failure | Judge health by real work done, or half-broken will pass as fine.
+- classics/311 | Split Brain | Silence does not mean the other side has stopped. Secure exclusive rights.
+- classics/312 | Hot Partition | Real capacity is set by the hottest partition. Expect skew.
+- classics/313 | Priority Inversion | Raise the priority of whoever holds the lock to that of the one waiting.
+- classics/314 | Therac-25 Race Condition | Never leave the last line of safety to one software check.
+- classics/315 | Deadlock and Coffman Conditions | Take locks in one global order.
+- classics/316 | Livelock and Starvation | Being busy is not progress. Build in progress and fairness.
+- classics/317 | ABA Problem | The same value does not prove that nothing changed. Check a version too.
+- classics/318 | Double-Checked Locking | Publish shared state with the language's own synchronization, not by the look of the code.
+- classics/319 | False Sharing | Data that is logically separate must not share a cache line either.
+- classics/320 | Lock Convoy | Fair locks cost throughput. Hold them briefly, rarely and with few rivals.
+- classics/321 | Kingman's Formula | Lower the variation in arrivals and service, not just the utilization.
+- classics/322 | Utilization Law | Cut the demand on the busiest resource first.
+- classics/323 | Gustafson's Law | Ask whether you want the same work faster, or more work in the same time.
+- classics/324 | Universal Scalability Law | Past some point, adding makes it slower. Measure contention and coordination first.
+- classics/325 | The Tail at Scale / Hedged Requests | Design for the slow end, not the average. The more you fan out, the more often you hit it.
+- classics/326 | Coordinated Omission | Check that your measurement does not pause together with what it measures.
+- classics/327 | Belady's Anomaly | More resources do not always help. Check for each policy.
+- classics/328 | Cache Stampede | A cache shields what is behind it, until it expires and everyone comes at once.
+- classics/329 | Cache Penetration and Avalanche | Plan for the day when the hit rate is zero.
+- classics/330 | Bufferbloat | Limit the length and the waiting time of a queue, and drop what is too old.
+- classics/331 | Working Set Model | Allocate by whether the recent working set fits, not by the average.
+- classics/332 | Server Pooling / Square-Root Staffing | Do not divide work in advance. Let whoever is free take the next.
+
+## classics/19 Data structures and bit tricks
+- classics/333 | Fenwick Tree / Binary Indexed Tree | Put the structure into the index itself, and memory and code shrink.
+- classics/334 | Segment Tree with Lazy Propagation | Note the work and do it only when needed, and range updates become fast.
+- classics/335 | Sparse Table | If the data never changes, compute ahead and answer at once.
+- classics/336 | Monotonic Stack | Drop for good whatever a newer candidate beats in every future question.
+- classics/337 | Monotonic Deque | Treat "expired" and "beaten" separately, and a moving window takes linear time.
+- classics/338 | Two Pointers | If each step rules out many candidates, a squared search becomes linear.
+- classics/339 | Sliding Window | If the ends never move back, a search in two dimensions becomes one pass.
+- classics/340 | Prefix Sum and Difference Array / Imos Method | Turn an operation on a range into one on its ends, and convert back once.
+- classics/341 | Coordinate Compression | If only the order matters, replace values by their ranks.
+- classics/342 | Sqrt Decomposition | When the square root is fast enough, simple blocks win on upkeep.
+- classics/343 | Mo's Algorithm | If queries may be reordered, a better order is the speedup.
+- classics/344 | Small-to-Large Merging / DSU on Tree | Merge the small into the large, and nothing moves more than log n times.
+- classics/345 | Euler Tour Flattening | Flatten the structure into a line, and tools for ranges just work.
+- classics/346 | Binary Lifting | Prepare jumps in powers of two, and any distance takes log n of them.
+- classics/346-2 | Binary Exponentiation / Exponentiation by Squaring | If the operation is associative, repeat it log n times instead of n.
+- classics/347 | Lowbit Isolation, x & -x | Know the representation, and pick the part you need without loops or branches.
+- classics/348 | Clearing the Lowest Set Bit, x & (x-1) | Work grows with the number of elements, not with the width.
+- classics/349 | SWAR Population Count | Treat one register as a bundle of small lanes.
+- classics/350 | De Bruijn Sequence Bit Scan | With few possible inputs, a multiplication and a shift make a perfect hash.
+- classics/351 | Gosper's Hack | Enumerate combinations with arithmetic instead of recursion.
+- classics/352 | Subset Enumeration | One formula for the next subset replaces the recursion.
+- classics/353 | Morton Order / Z-Order Curve | Interleave the bits, and near in space becomes near in memory.
+- classics/354 | Gray Code | Change one thing at a time, and being observed midway is harmless.
+- classics/355 | XOR Cancellation | Whatever cancels itself leaves only the odd one out.
+- classics/356 | Parallel Bit Reversal | Swap in blocks instead of one by one, and it takes log n steps.
+- classics/356-2 | Fast Inverse Square Root | A rough guess plus one correction can beat the exact method, until the hardware changes.
+- classics/357 | Branchless Min/Max/Abs | Turn the condition into a value, and the branch disappears.
+- classics/358 | Mask-Based Conditional Select | Combine instead of choosing. Check the generated code, because the compiler may put the branch back.
+- classics/359 | Branchless Clamp | Choose parts whose good property survives combination.
+- classics/360 | Lookup Table Instead of Branching | With few kinds of input, remembering beats computing.
+- classics/361 | Branchless Binary Search | Fix the number of rounds, and move the irregularity from control to data.
+- classics/362 | Kadane's Algorithm | Track "the best that ends here", and one pass is enough.
+- classics/363 | Boyer-Moore Majority Vote | Find a candidate cheaply, then verify it.
+- classics/364 | Floyd's Tortoise and Hare | Two observers at different speeds replace a memory of the past.
+- classics/365 | Manacher's Algorithm | Do not recompute what symmetry already guarantees.
+- classics/366 | Z Algorithm | Keep the stretch that reaches furthest, and reuse it.
+- classics/367 | Dutch National Flag Problem | Fix the invariant of each region first, and the code can be checked by eye.
+- classics/368 | Sieve of Eratosthenes | Removing the wrong ones in bulk can beat testing one at a time.
+- classics/369 | Sweep Line | Treat one axis as time, and geometry becomes a stream of events.
+- classics/370 | Origin of Pattern Language | Write the context and the conflicting forces along with the solution.
+- classics/371 | Gang of Four Design Patterns | A name is a design tool. Shared words lift the discussion.
+- classics/372 | Origin of Model-View-Controller | Keep display and input apart from the domain.
+- classics/373 | Origin of Observer | Announce only that something changed, and leave the reaction to the receiver.
+- classics/374 | Patterns as Language Workarounds | Repeated boilerplate signals a missing abstraction or language feature.

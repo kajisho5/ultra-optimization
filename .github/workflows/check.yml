@@ -89,27 +89,109 @@ jobs:
           include-hidden-files: true
           overwrite: true
 
-  # main に入って、3 つの OS の検査に全部合格していたら、まだ出ていないバージョンだけをリリースする。
-  # 次を出すときは、SKILL.md と tool/Cargo.toml などの番号を上げて（そろっているかは試験が見る）、CHANGELOG.md に書き足す
-  release:
-    needs: [same, check]
-    if: ${{ !cancelled() && github.event_name == 'push' && (needs.same.outputs.passed == 'true' || needs.check.result == 'success') }}
+  # SKILL.md のバージョンが、まだリリースされていないか
+  plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      new: ${{ steps.look.outputs.new }}
     steps:
       - uses: actions/checkout@v7
-      - name: まだ出ていないバージョンなら、リリースする
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/^  version: "\(.*\)"$/\1/p' skills/ultra-optimization/SKILL.md)
           if gh release view "v$version" > /dev/null 2>&1; then
             echo "v$version は、もう出ています"
-            exit
+          else
+            echo "new=$version" >> "$GITHUB_OUTPUT"
           fi
-          awk -v head="## $version" '/^## / { on = $0 == head; next } on' CHANGELOG.md > notes.md
-          grep -q . notes.md || { echo "CHANGELOG.md に「## $version」がありません"; exit 1; }
-          git archive --format=zip --prefix=ultra-optimization/ -o ultra-optimization.skill HEAD:skills/ultra-optimization
-          gh release create "v$version" ultra-optimization.skill --target "$GITHUB_SHA" --title "v$version" --notes-file notes.md
+
+  # 配るファイルを作り、Rust のない所に install.sh で入るかまで確かめる。出していないバージョンのときだけ
+  build:
+    needs: plan
+    if: needs.plan.outputs.new != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { file: ultra-linux-x64, os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { file: ultra-linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { file: ultra-macos-arm64, os: macos-26, target: aarch64-apple-darwin }
+          - { file: ultra-macos-x64, os: macos-26-intel, target: x86_64-apple-darwin }
+          - { file: ultra-windows-x64.exe, os: windows-2025, target: x86_64-pc-windows-msvc }
+          - { file: ultra-windows-arm64.exe, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: 作る
+        env:
+          # Windows では、Visual C++ の部品が入っていない PC でも動くようにする
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-Ctarget-feature=+crt-static' || '' }}
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --target ${{ matrix.target }}
+          cargo +1.101.0 build --release --locked --manifest-path skills/ultra-optimization/tool/Cargo.toml --target ${{ matrix.target }} --target-dir build
+          mkdir dist
+          cp build/${{ matrix.target }}/release/ultra${{ runner.os == 'Windows' && '.exe' || '' }} dist/${{ matrix.file }}
+          ls -l dist
+      - name: Rust のない所に入れて、動かす
+        run: |
+          here=$(pwd)
+          if [ "$RUNNER_OS" = Windows ]; then here=/$(cygpath -m "$here"); fi
+          at="try/releases/v${{ needs.plan.outputs.new }}"
+          mkdir -p "$at" && cp dist/* "$at/"
+          (cd "$at" && if command -v sha256sum > /dev/null; then sha256sum ultra-*; else shasum -a 256 ultra-*; fi | tr -d '*' > SHA256SUMS && cat SHA256SUMS)
+          export HOME="$PWD/try/home" XDG_DATA_HOME="$PWD/try/home/data" ULTRA_RELEASES="file://$here/try/releases"
+          PATH=$(printf %s "$PATH" | tr : '\n' | grep -v '[.]cargo' | paste -sd : -)
+          if command -v cargo; then echo "cargo が残っている"; exit 1; fi
+          ultra=$(sh skills/ultra-optimization/install.sh)
+          echo "$ultra"
+          "$ultra" --version
+          "$ultra" lookup --step 5 | head -5
+          # 2 回目は、落とさずに同じ所を答える
+          [ "$(ULTRA_RELEASES=file:///none sh skills/ultra-optimization/install.sh)" = "$ultra" ]
+          # ハッシュが合わなければ入れない
+          rm "$ultra" && echo x >> "$at/${{ matrix.file }}"
+          if sh skills/ultra-optimization/install.sh; then echo "壊れたファイルを入れた"; exit 1; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.file }}
+          path: dist
+          overwrite: true
+
+  # main に入って、3 つの OS の検査と 6 種類のビルドに全部合格したら、リリースする。
+  # 次を出すときは、SKILL.md と tool/Cargo.toml などの番号を上げて（そろっているかは試験が見る）、CHANGELOG.md に書き足す
+  release:
+    needs: [same, check, plan, build]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.build.result == 'success' && (needs.same.outputs.passed == 'true' || needs.check.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      id-token: write # 出どころの証明に要る
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ultra-*
+          path: dist
+          merge-multiple: true
+      - name: 配るファイルをそろえる
+        run: |
+          awk -v head="## $VERSION" '/^## / { on = $0 == head; next } on' CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "CHANGELOG.md に「## $VERSION」がありません"; exit 1; }
+          git archive --format=zip --prefix=ultra-optimization/ -o dist/ultra-optimization.skill HEAD:skills/ultra-optimization
+          cd dist
+          [ "$(ls ultra-linux-* ultra-macos-* ultra-windows-* | wc -l)" = 6 ]
+          sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS . && cat SHA256SUMS
+      - uses: actions/attest@v4
+        with:
+          subject-path: dist/*
+      - name: リリースする
+        run: gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md

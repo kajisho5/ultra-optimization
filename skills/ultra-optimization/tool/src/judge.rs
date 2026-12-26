@@ -8,11 +8,11 @@ pub fn judge(ratios: &mut [f64], min_gain: f64) -> (f64, &'static str) {
     ratios.sort_unstable_by(f64::total_cmp);
     let [low, middle, high] = [1, 2, 3].map(|q| quarter(ratios, q));
     let verdict = if low > 1.0 && middle >= min_gain {
-        "速い"
+        "faster"
     } else if high < 1.0 && middle <= 1.0 / min_gain {
-        "遅い"
+        "slower"
     } else {
-        "差なし"
+        "no difference"
     };
     (middle, verdict)
 }
@@ -46,8 +46,8 @@ mod tests {
     /// Python の statistics.quantiles（n=4）と median で出した答え
     #[test]
     fn known_answers() {
-        assert_eq!(judge(&mut [1.1, 1.2, 1.3, 1.4], 1.03), (1.25, "速い"));
-        assert_eq!(judge(&mut [3.0, 1.0, 2.0, 5.0, 4.0], 1.03), (3.0, "速い"));
+        assert_eq!(judge(&mut [1.1, 1.2, 1.3, 1.4], 1.03), (1.25, "faster"));
+        assert_eq!(judge(&mut [3.0, 1.0, 2.0, 5.0, 4.0], 1.03), (3.0, "faster"));
         assert_eq!(median(&[3.0, 1.0, 2.0]), 2.0);
         assert_eq!(median(&[4.0, 1.0, 2.0, 3.0]), 2.5);
     }
@@ -55,8 +55,8 @@ mod tests {
     /// 中央値が速くても、4 分の 1 より多くの往復で負けていたら、差なしとする
     #[test]
     fn a_lucky_win_does_not_count() {
-        assert_eq!(judge(&mut [0.9, 0.95, 0.99, 1.2, 1.3, 1.3, 1.3], 1.03).1, "差なし");
-        assert_eq!(judge(&mut [1.01, 1.02, 1.02, 1.02, 1.01], 1.03).1, "差なし");
-        assert_eq!(judge(&mut [0.8, 0.8, 0.7, 0.9, 0.8], 1.03).1, "遅い");
+        assert_eq!(judge(&mut [0.9, 0.95, 0.99, 1.2, 1.3, 1.3, 1.3], 1.03).1, "no difference");
+        assert_eq!(judge(&mut [1.01, 1.02, 1.02, 1.02, 1.01], 1.03).1, "no difference");
+        assert_eq!(judge(&mut [0.8, 0.8, 0.7, 0.9, 0.8], 1.03).1, "slower");
     }
 }

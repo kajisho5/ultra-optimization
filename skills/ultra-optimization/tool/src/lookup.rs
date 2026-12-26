@@ -1,23 +1,27 @@
 //! 古典と現代の一次資料（references/classics.md と modern.md、合計 635 項目）から、使える型を引く。
 //! 資料は、ビルドのときに実行ファイルへ埋め込む。どこで動かしても引ける
 
+use std::collections::HashMap;
+
 use crate::{flag, misuse, no_more_options, number, say};
 
 const HELP: &str = "\
-古典と現代の一次資料（合計 635 項目）から、使える型を引く。
+Find a pattern to use among 635 classic and modern sources.
 
-  ultra lookup --step 1 2 3 4           手順の番号ごとに、効く型と使い方を並べる
-  ultra lookup キャッシュ 無効化        語を含む項目を、合いそうな順に題と教えで並べる
-  ultra lookup --full classics/63       番号の項目を全文で出す（modern は 章/番号。例 modern/4/26）
-  ultra lookup --list                   章の一覧。--list classics/18 でその章の題を並べる
+  ultra lookup --step 1 2 3 4           patterns that help at these steps of the skill
+  ultra lookup cache invalidation       sources that contain the words, best match first (English or Japanese)
+  ultra lookup --full classics/63       the full text of a source, in Japanese (modern ones: chapter/number, e.g. modern/4/26)
+  ultra lookup --list                   the chapters. --list classics/18 lists the titles of one
 
-全部の語を含む項目がなければ、どれかを含む項目を並べる（--any で最初からそうする）。並べる数は --max 数（省略時 10）。
-終了コード: 0 見つかった / 1 見つからない / 2 書き方の誤り";
+If no source contains every word, those with any of them are listed (--any does so from the start). --max N sets how many (default 10).
+Exit codes: 0 found / 1 not found / 2 wrong usage";
 
 const BOOKS: [(&str, &str); 2] = [("modern", include_str!("../../references/modern.md")), ("classics", include_str!("../../references/classics.md"))];
+/// 英語の題と教え。番号は上の 2 冊と同じ
+const INDEX: &str = include_str!("../../references/index.md");
 const PATTERNS: &str = include_str!("../../references/patterns.md");
 /// 資料の中で言い方が分かれている語。どれで探しても同じ項目が見つかるようにする
-const SAME: [&[&str]; 9] = [
+const SAME: [&[&str]; 13] = [
     &["計測", "測定", "ベンチマーク"],
     &["索引", "インデックス"],
     &["待ち行列", "待ち時間", "キュー"],
@@ -27,8 +31,12 @@ const SAME: [&[&str]; 9] = [
     &["遅い", "レイテンシ", "応答時間"],
     &["近似", "誤差"],
     &["事前計算", "前処理", "表引き"],
+    &["cache", "caching", "memoization"],
+    &["parallel", "concurrency", "concurrent"],
+    &["latency", "tail", "response time"],
+    &["benchmark", "measure", "measurement"],
 ];
-const CARE: &str = "使う前に：その型が成り立つ前提を、今の問題と比べる。合わなければ使わない。数値や製品の現状を外に出すときは、出典か公式の資料で確かめ直す。";
+const CARE: &str = "Before you use one: compare what it assumes with your problem, and drop it if they differ. Check numbers and product facts against a source before you publish them.";
 
 struct Chapter {
     book: &'static str,
@@ -41,6 +49,8 @@ struct Item {
     name: String,
     title: String,
     lesson: String,
+    /// 日本語の題
+    old: String,
     block: String,
     /// `本/章`
     chapter: String,
@@ -78,7 +88,9 @@ fn chapters() -> Vec<Chapter> {
         // Windows で取り出すと、行の終わりが変わることがある
         for part in split(&text.replace('\r', ""), "## ", |rest| numbered(rest).is_some_and(|(n, _)| n.bytes().all(|b| b.is_ascii_digit()))) {
             let (head, body) = part.split_once('\n').unwrap_or((part, ""));
-            if let Some((number, title)) = numbered(&head[3..]) {
+            if let Some((number, _)) = numbered(&head[3..]) {
+                let mark = format!("## {book}/{number} ");
+                let title = INDEX.lines().find_map(|line| line.strip_prefix(&mark)).unwrap_or_default();
                 all.push(Chapter { book, number: number.parse().unwrap_or(0), title: title.trim().into(), body: until(body, "## ").into() });
             }
         }
@@ -86,27 +98,21 @@ fn chapters() -> Vec<Chapter> {
     all
 }
 
-/// `- 教え: …` の … の所
-fn lesson(block: &str) -> Option<String> {
-    let starts = std::iter::once(0).chain(block.match_indices('\n').map(|(i, _)| i + 1));
-    starts.filter_map(|i| block[i..].strip_prefix("- ")).find_map(|line| {
-        let line = line.strip_prefix("**").unwrap_or(line);
-        let line = line.strip_prefix("ソフトウェアへの教え").or_else(|| line.strip_prefix("教え"))?;
-        let line = line.strip_prefix("**").unwrap_or(line);
-        let line = line.strip_prefix([':', '：'])?.trim_start();
-        Some(line.lines().next().unwrap_or("").trim().into())
-    })
+/// index.md の行。`- 番号 | 題 | 教え`
+fn index() -> HashMap<&'static str, (&'static str, &'static str)> {
+    INDEX.lines().filter_map(|line| line.trim_end().strip_prefix("- ")?.split_once(" | ")).filter_map(|(name, rest)| Some((name, rest.split_once(" | ")?))).collect()
 }
 
 /// 資料の順に、全部の項目
 fn items() -> Vec<Item> {
-    let mut all = vec![];
+    let (index, mut all) = (index(), vec![]);
     for chapter in chapters() {
         for block in split(&chapter.body, "### ", |_| true) {
             let block = until(block, "---").trim();
-            let Some(((number, title), lesson)) = numbered(&block[4..]).zip(lesson(block)) else { continue };
+            let Some((number, old)) = numbered(&block[4..]) else { continue };
             let name = if chapter.book == "modern" { format!("modern/{}/{number}", chapter.number) } else { format!("classics/{number}") };
-            all.push(Item { name, title: title.trim().into(), lesson, block: block.into(), chapter: format!("{}/{}", chapter.book, chapter.number) });
+            let Some((title, lesson)) = index.get(name.as_str()) else { continue };
+            all.push(Item { title: title.to_string(), lesson: lesson.to_string(), old: old.trim().into(), block: block.into(), chapter: format!("{}/{}", chapter.book, chapter.number), name });
         }
     }
     all
@@ -123,7 +129,7 @@ fn steps(numbers: &[String]) -> u8 {
             found = true;
         }
     }
-    say!("{}", if found { CARE } else { "手順の番号は 1〜8 です" });
+    say!("{}", if found { CARE } else { "the steps are 1 to 8" });
     u8::from(!found)
 }
 
@@ -133,14 +139,14 @@ fn listing(place: Option<&String>) -> u8 {
         let all = items();
         for c in chapters() {
             let name = format!("{}/{}", c.book, c.number);
-            say!("{name}  {}（{}）", c.title, all.iter().filter(|i| i.chapter == name).count());
+            say!("{name}  {} ({})", c.title, all.iter().filter(|i| i.chapter == name).count());
         }
         return 0;
     };
     let rows: Vec<Item> = items().into_iter().filter(|i| i.chapter == *place || i.chapter.split('/').next() == Some(place)).collect();
     rows.iter().for_each(|i| say!("{} {}", i.name, i.title));
     if rows.is_empty() {
-        say!("その章はありません。--list で一覧を見てください");
+        say!("no such chapter. See --list");
     }
     u8::from(rows.is_empty())
 }
@@ -155,7 +161,8 @@ fn search(words: &[String], either: bool, limit: usize) -> u8 {
     let mut hits = vec![];
     for every in if either { &[false][..] } else { &[true, false] } {
         for (order, item) in all.iter().enumerate() {
-            let (title, lesson, block) = (item.title.to_lowercase(), item.lesson.to_lowercase(), item.block.to_lowercase());
+            let (title, lesson) = (format!("{} {}", item.title, item.old).to_lowercase(), item.lesson.to_lowercase());
+            let block = format!("{lesson}\n{}", item.block.to_lowercase());
             let found: Vec<Vec<&String>> = words.iter().map(|same| same.iter().filter(|w| block.contains(*w)).collect()).collect();
             let count = found.iter().filter(|f| !f.is_empty()).count();
             if count > 0 && (!every || count == words.len()) {
@@ -167,7 +174,7 @@ fn search(words: &[String], either: bool, limit: usize) -> u8 {
             break;
         }
         if *every && words.len() > 1 {
-            say!("全部の語を含む項目はないので、どれかを含む項目を並べます");
+            say!("no source contains every word, so here are those with any of them");
         }
     }
     hits.sort_unstable();
@@ -175,10 +182,10 @@ fn search(words: &[String], either: bool, limit: usize) -> u8 {
         say!("{}  {}\n    {}", all[*order].name, all[*order].title, all[*order].lesson);
     }
     if hits.len() > limit {
-        say!("（ほか {} 件。語を足すか --max を増やす）", hits.len() - limit);
+        say!("({} more. Add a word, or raise --max)", hits.len() - limit);
     }
     if hits.is_empty() {
-        say!("見つかりません。別の言い方で探してください");
+        say!("nothing found. Try other words");
     }
     u8::from(hits.is_empty())
 }
@@ -195,7 +202,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
         return listing(args.first());
     }
     if args.is_empty() {
-        misuse("探す語か番号を書いてください（ultra lookup --help で使い方が出ます）");
+        misuse("name words or a number to look up (see ultra lookup --help)");
     }
     if step {
         return steps(&args);
@@ -203,10 +210,10 @@ pub fn main(mut args: Vec<String>) -> u8 {
     if full {
         let found: Vec<Item> = items().into_iter().filter(|i| args.contains(&i.name)).collect();
         if found.is_empty() {
-            say!("その番号の項目はありません");
+            say!("no such number");
             return 1;
         }
-        found.iter().for_each(|i| say!("{}\n", i.block));
+        found.iter().for_each(|i| say!("{} | {}\n{}\n\n{}\n", i.name, i.title, i.lesson, i.block));
         say!("{CARE}");
         return 0;
     }

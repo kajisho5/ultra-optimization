@@ -1,58 +1,58 @@
-# キャッシュの作り方
+# Building a cache
 
-## 向く仕事、向かない仕事
+## Where it fits, and where it does not
 
-- 向く：同じ入力なら必ず同じ答えになり、計算が重く、同じ入力が何度も来る
-- 向かない：初回しか走らない仕事、キーを作る時間のほうが長い軽い仕事
-- キャッシュしてはいけない：答えが時刻・乱数・通信・別のプロセスの状態で変わる仕事。材料を全部挙げられないもの
+- It fits when the same input always gives the same answer, the computing is heavy, and the same input keeps coming back
+- It does not fit work that runs only once, or light work where making the key takes longer than the work
+- Never cache work whose answer depends on the time, on chance, on the network or on the state of another process, or whose ingredients you cannot list in full
 
-## キー
+## The key
 
-次を順にハッシュ（SHA-256 など、暗号に使える256ビットのもの。短く切らない）に入れて作る。
+Hash these in order, with a cryptographic 256-bit hash such as SHA-256, not shortened.
 
-1. キャッシュの名前とバージョン（例 `myapp-cache/1`）。保存形式や意味を変えたら数字を上げる
-2. 実行ファイル自身の中身。プログラムを直したら、前の答えは自動で使われなくなる
-3. 引数と、答えを変える環境変数・設定。未設定と空は別のものとして入れる
-4. 入力の中身。パス、大きさ、更新時刻は材料にしない（時刻を保ったままの上書きを見逃す）
-5. 使う外部ツールとライブラリのバージョン。答えにパスや名前が出るなら、それも入れる
+1. The name and version of the cache (for example `myapp-cache/1`). Raise the number when the storage format or the meaning changes
+2. The content of the executable itself. When the program is fixed, old answers stop being used without further work
+3. The arguments, and the environment variables and settings that change the answer. Treat "not set" and "empty" as different
+4. The content of the input. Path, size and modification time are not ingredients (an overwrite that keeps the time would be missed)
+5. The versions of external tools and libraries in use. If paths or names appear in the answer, include those too
 
-項目ごとに長さを先に書いてから中身を入れる。つなげただけだと `ab`＋`c` と `a`＋`bc` が同じキーになる。
+Write the length of each item before its content. Without that, `ab`+`c` and `a`+`bc` give the same key.
 
-外れた理由を調べられるように、キーの材料の一覧をログに出せるようにする。
+Make it possible to log the list of ingredients, so that you can find out why an entry was not used.
 
-## 保存と読み出し
+## Writing and reading
 
-- 一時ファイルに書き、最後に名前を変えて置く。途中の状態を誰にも読ませない
-- 中身の前に中身のハッシュを付け、読み出すたびに確かめる。合わなければ捨てて計算する
-- 書き込みのロックが取れなければ、待たずに保存をあきらめる。答えは出ているので困らない
-- 失敗・途中・時間切れは保存しない。前に合格したキーで失敗したら、その合格も消す
-- 量に上限を置き、古いものから消す。消えても遅くなるだけで、答えは変わらないようにする
-- 切る手段（`--no-cache`）を付ける。切った状態を、CI で1日1回は走らせる。キーに入れ忘れた材料は、これで見つかる
-- 知らない人が書ける場所に置かない。ハッシュで見つかるのは故障だけで、改ざんは防げない
+- Write to a temporary file and rename it at the end. Nobody may read a half-written state
+- Put a hash of the content before the content, and check it on every read. If it does not match, throw the entry away and compute
+- If the write lock is taken, do not wait; give up storing. The answer is already there, so nothing is lost
+- Do not store failures, partial results or timeouts. If a key that passed before now fails, delete the old pass too
+- Limit the size and delete the oldest first. A deleted entry may only cost time, never change an answer
+- Provide an off switch (`--no-cache`). Run with it off in CI at least once a day. That is how you find an ingredient missing from the key
+- Do not keep the cache where strangers can write. The hash finds damage, not tampering
 
-## 一部だけやり直す
+## Redoing only a part
 
-仕事を小さな単位に分け、単位ごとにキーを作る。後の単位のキーには、前の単位の**答えのハッシュ**を入れる。前をやり直しても答えが同じなら、後ろはやり直さずに済む。
+Split the work into small units and give each its own key. The key of a later unit contains the **hash of the answer** of the unit before it. If an earlier unit is redone but gives the same answer, the later ones need not run.
 
-単位の境目の直前・直後だけを変えた入力を、判定のケースに入れる。
+Add inputs to the judge's cases that change only the item just before or just after a unit boundary.
 
-CI とテストで使うときは [ci.md](ci.md)。付属の `ultra ci` が、この決まりをまとめて引き受ける。
+For CI and tests, see [ci.md](ci.md). The bundled `ultra ci` takes care of all these rules.
 
-## 判定で調べること
+## What the judge tries
 
-`ultra race` は、`{cache}` を使う候補に次を自動で試す。
+For a candidate that uses `{cache}`, `ultra race` tries the following by itself.
 
-| 試すこと | 見つかる間違い |
+| What it tries | The mistake it finds |
 |---|---|
-| 同じ入力の2回目 | 保存と読み出しの取り違え |
-| 大きさと更新時刻を変えず、先頭・真ん中・末尾の1ビットを変えた入力 | 更新時刻で判断している、中身の一部しか見ていない |
-| 保存データが半分で切れている | 書きかけのデータを信じている |
-| 保存データの1ビットが壊れている | ハッシュを確かめていない |
+| The same input a second time | Mixed-up storing and reading |
+| Input with one bit changed at the start, middle or end, with the same size and modification time | Going by modification time, or looking at only part of the content |
+| Stored data cut in half | Trusting half-written data |
+| Stored data with one bit damaged | Not checking the hash |
 
-自動では試せないので、自分で確かめること：プログラムを直した後に古い答えを返さないか、引数や環境変数を1つずつ変えて答えが変わるか、同時に2つ走らせて壊れないか。
+It cannot try these, so check them yourself: does it return old answers after the program was changed, does the answer change when you change each argument and environment variable in turn, and does anything break when two run at the same time?
 
-## 実測（2026-12-25、Intel Xeon 2.1GHz・2スレッドの仮想マシン）
+## Measured (25 December 2026, virtual machine with 2 threads of an Intel Xeon at 2.1 GHz)
 
-| 仕事 | キャッシュなし | 初回 | 2回目 |
+| Work | No cache | First time | Second time |
 |---|---|---|---|
-| 1080p 20秒の動画から黒い画面を探す（自作エンジン） | 2,355 ms | 2,411 ms | 62 ms（約38倍） |
+| Find black frames in a 20-second 1080p video (own engine) | 2,355 ms | 2,411 ms | 62 ms (about 38×) |

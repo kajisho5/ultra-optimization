@@ -8,6 +8,8 @@ on:
     paths:
       - site/**
       - brand/**
+      - skills/ultra-optimization/tool/src/draw/**
+      - skills/ultra-optimization/tool/src/card.rs
       - .github/workflows/pages.yml
   workflow_dispatch:
 

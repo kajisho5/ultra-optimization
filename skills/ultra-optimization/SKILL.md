@@ -1,140 +1,146 @@
 ---
 name: ultra-optimization
-description: プログラムを、答えを1つも変えずに限界まで速く・軽くする。Rust を土台に、Rattle・Blood・whizzler の考え方を取り入れた進め方。遅くても正しい参照実装と候補を競わせて採否を決める判定ツール、計算のやり直しを消す安全なキャッシュ、前に通った検査を飛ばす CI、並列化、エージェントの並列競争、まっさらなセッションに成果物だけを渡して続けるリレーの手引き、古典と現代の一次資料635項目から次の改善を探す検索を備える。「速くして」「重い」「最適化して」「メモリを減らして」「〇〇より速くしたい」「キャッシュを入れたい」「CIやビルドやテストが遅い」「通ったものは飛ばしたい」「同じ処理を何度もやり直している」「Rustに移植して速くしたい」「SIMD・並列化・PGOを試して」「AIに競わせて」「エージェントを並列で動かして」「頭打ちになった」「一晩かけて限界まで」「古典や一次資料から型を引いて」と言われたとき、AIが書いた速いコードを信用してよいか確かめたいときに使う。対象の言語は問わない。ふだんの機能追加やリファクタリング、SEO・広告・文章・スキルの最適化には使わない。
+description: Make a program as fast and light as it can get without changing a single answer. A slow, correct reference races every candidate, and a bundled judge (ultra) decides what stays. Also covers safe caches, CI that skips what already passed, threads, SIMD, PGO, parallel agents, relays of fresh sessions, and a library of 635 classic and modern sources to find the next idea. Use when asked to speed up, optimize or cut memory, when code, CI, builds or tests are slow, to add a cache, to port a hot loop to Rust, to make agents compete, when tuning has hit a plateau, or to check whether fast code written by an AI can be trusted. Any language. 「速くして」「重い」「最適化して」「メモリを減らして」「キャッシュを入れたい」「CIやビルドやテストが遅い」「通ったものは飛ばしたい」「Rustに移植して速くしたい」「並列化して」「AIに競わせて」「頭打ちになった」「一晩かけて限界まで」「古典から型を引いて」. Not for ordinary features or refactoring, nor for optimizing SEO, ads, prose or skills.
 license: MIT
-compatibility: 付属のツール ultra のビルドに Rust 1.89 以上（cargo）が必要。外部ライブラリは使わない。
+compatibility: Needs a shell (sh). The bundled tool is downloaded from GitHub, or built with Rust 1.89 or later where that is not possible. No libraries.
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # ultra-optimization
 
-答えを1つも変えずに、限界まで速く・軽くする。判定が甘いと、速いが間違ったコードが通る。時間は、改善より先に判定の準備にかける。
+Make it as fast and light as it can get, without changing a single answer. A lenient judge lets fast, wrong code through, so spend time on the judge before you spend it on improvements.
 
-## 0. ツールを入れる
+Talk and report to people in the language they use with you. The full texts of the library are in Japanese; everything else is in English.
 
-判定と資料の検索は、付属のコマンド `ultra` でする。`ultra --version` が `ultra 0.2.0` と答えなければ、このスキルのフォルダの `tool` から入れる。10秒ほどで終わる。
+## 0. Get the tool
 
-```bash
-cargo install --locked --path <このスキルのフォルダ>/tool --target-dir <一時フォルダ>
-```
-
-cargo がなければ、Rust を入れてよいか人に聞く。入れられないときは、答えの一致と時間の比を調べるスクリプトを手元の言語で書き、付属の判定を使っていないことを報告に書く。
-
-古典と現代の一次資料から、次の3回で使える型を引く。合いそうな1〜3個だけを `--full 番号` で読み、「何を変え、何を測るか」に書き直せたものだけを使う。`references/modern.md` と `references/classics.md` は合わせて約23万字あるので、直接開かない。
-
-- 始める前：`ultra lookup --step 1 2 3 4`
-- 改善を選ぶ前：`ultra lookup --step 5 6`
-- 終える前：`ultra lookup --step 7 8`
-
-## 1. 直す場所を測って決める
-
-- リポごと渡されたら、起動・主な処理・ビルド・テスト・CI の時間を1回ずつ測り、大きい所から始める。
-- 計測ツールで、全体の時間のうちその関数が占める割合を出す。2割の関数は、10倍にしても全体は1.2倍にしかならない。
-- 目標と相手を数字で決める（例：本家の C ライブラリと同じ速さ、メモリ半分）。相手も候補と一緒に並べて測る。
-- 待ち時間（通信、ディスク、ロック）が原因なら、計算を速くしても効かないと伝え、同時に待つ・まとめる・やり直しを減らす改善を選ぶ。
-
-## 2. 合格条件を書く
-
-参照実装の先頭のコメントに書く。候補は全部これを守る。
-
-- **変えてはいけないこと**：同じ入力に同じバイトを返すのか、誤差いくつまでか。壊れた入力での終わり方。
-- **変えてよいこと**：処理の順番、メモリの並べ方、アルゴリズム、丸めなど。
-- **抜け道**：手抜きの実装が、条件を満たしたまま返せるおかしな答えを1つ考える。見つかったら条件を締める。
-
-候補を通すために条件をゆるめたくなったら、手を止めて人に聞く。
-
-## 3. 参照実装を用意する
-
-- 今のコードが素直で正しければ、その写しを参照実装にする。複雑なら、仕様を上から順に書き写しただけの遅い実装を書く。参照実装は速くしない。
-- 参照実装とは**出どころの違う正解**を1つ用意する（本家ツールの出力、規格の例、別言語の実装）。参照実装と候補が同じ思い込みで間違うと、参照実装だけでは気づけない。
-- 正解の中身も確かめる。名前が同じでも別物のことがある（例：Python の `zlib` は環境によって zlib-ng で、出力のバイトが違う）。
-
-## 4. 判定を用意し、甘くないか試す
-
-`race.toml` を書く。書式は `ultra race --help` で出る（ツールのソースは読まない）。ケースは次をそろえる。
-
-- 空、1個、2個、内部の区切りの前後（バッファの大きさ −1・ちょうど・+1）
-- 全部同じ値、種を固定した乱数、壊れた入力
-- 本物に近い大きな入力を、性質を変えて2種類以上。速さを測るのはこれだけ
-- **わざと壊した実装**（`broken = true`）を最低1つ。境目を1つずらす程度の、ありそうな間違いにする。見逃したら、候補より先にケースを足す
-
-スレッドの数を変えられる候補は、`cmd` に `{threads}` を書く。数を変えて何度も走らせ、1回でも答えが変わったら失格になる。
+The command `ultra` does the judging and searches the library.
 
 ```bash
-ultra race race.toml --check                                  # 正しさだけ
-ultra race race.toml --against v2 --only v3 --log race.jsonl  # 今の1位 v2 と、新しい v3 だけ
-ultra race race.toml --log race.jsonl                         # 最後に全候補
+sh <this skill's folder>/install.sh
 ```
 
-## 5. やらなくてよい計算を先に消す
+It prints one line: the command to use wherever this text says `ultra`. Shells may forget variables between calls, so write out the full path, also in the instructions you give to other agents. It uses the right version if it is there, else downloads it from the GitHub release and checks its SHA-256, else builds it with cargo. It needs no admin rights.
 
-同じ入力が何度も来る仕事（CI、ビルド、解析のやり直し）は、中身を速くする前にキャッシュを候補として試す。前とまったく同じなら前の答えを返し、一部だけ変わったならその部分だけやり直し、それ以外は全部を普通に計算する。
+If it fails, ask the person whether you may install Rust. If that is not possible either, write a script in a language you have that compares the answers and the ratio of the times, and say in the report that the bundled judge was not used.
 
-作る前に [references/cache.md](references/cache.md) を読む。次の4つを破ると、ときどき古い答えを返す。
+Take patterns from the library at three points. Read only the 1 to 3 that seem to fit, with `ultra lookup --full <number>`, and use only those you can rewrite as "what to change, and what to measure". `references/modern.md` and `references/classics.md` hold about 230,000 characters, so do not open them.
 
-- キーは中身で作る（入力、引数、答えを変える設定、プログラム自身）。更新時刻と大きさで判断しない。
-- 保存した答えにもハッシュを付け、読み出すたびに確かめる。
-- キーの材料が読めない、ハッシュが合わない、材料を全部挙げられない。どれか1つでもあれば普通に計算し、仕事は失敗させない。
-- 失敗、途中、時間切れの答えは保存しない。
+- Before you start: `ultra lookup --step 1 2 3 4`
+- Before you choose an improvement: `ultra lookup --step 5 6`
+- Before you finish: `ultra lookup --step 7 8`
 
-候補の `cmd` に `{cache}` を書くと、古い答えと壊れた保存データを自動で試す。「更新時刻で判断する実装」を `broken = true` で必ず入れる。
+## 1. Measure, then decide where to work
 
-CI・テスト・lint が遅いときは、キャッシュを自作せずに `ultra ci` を使う。前に通った検査は、関わるファイルが変わるまで飛ばし、通らなかったものと変わったものだけを走らせる。入れる前に [references/ci.md](references/ci.md) を読む。
+- Given a whole repository, time startup, the main jobs, the build, the tests and CI once each, and start with the biggest.
+- Use a profiler to find what share of the total time the function takes. A function that takes 20% makes the whole only 1.2 times as fast, even if you make it 10 times as fast.
+- Set the target and the rival in numbers (for example: as fast as the original C library, half the memory). Race the rival together with the candidates.
+- If the time goes into waiting (network, disk, locks), say that faster computing will not help, and choose improvements that wait for several things at once, batch, or avoid redoing work.
 
-## 6. 変更を1つずつ競わせる
+## 2. Write down the rules
 
-今の1位（最初は参照実装）に**変更を1つだけ**加えて次の候補を作る。2つまとめると、効かない変更が残る。自分で書く前に、定番の速いライブラリを使った候補を1つ入れる。そのあとは、効きやすい順に試す。
+Put them in a comment at the top of the reference. Every candidate has to follow them.
 
-1. アルゴリズム、処理の順番、データの並べ方（先に件数を減らす、メモリに並んでいる順に触る、表を小さくする）
-2. 重い計算が Python や Node にあるなら、その部分だけを Rust に移す。画面や設定の読み書きは移さない
-3. 確保と複製をなくす（借用、再利用、まとめて確保）
-4. いちばん内側のループの分岐と範囲検査を減らす、8バイトずつ比べる
+- **What must not change**: the same bytes for the same input, or how large an error is allowed? How does it end on damaged input?
+- **What may change**: the order of work, the layout in memory, the algorithm, the rounding, and so on.
+- **The loophole**: think of one absurd answer that a lazy implementation could return while still following the rules. If you find one, tighten the rules.
+
+If you feel like loosening a rule to let a candidate pass, stop and ask the person.
+
+## 3. Prepare the reference
+
+- If the current code is plain and correct, a copy of it is the reference. If it is complicated, write a slow one that just follows the specification from top to bottom. Never speed up the reference.
+- Get one right answer **from a different origin** than the reference (the output of the original tool, an example in the standard, an implementation in another language). If the reference and a candidate share the same wrong belief, the reference alone will not show it.
+- Check what that right answer really is. The same name can hide something else (for example, Python's `zlib` is zlib-ng on some systems, and its output has different bytes).
+
+## 4. Prepare the judge, and test whether it is too lenient
+
+Write `race.toml`. `ultra race --help` shows the format (do not read the source of the tool). Include these cases:
+
+- empty, one item, two items, and both sides of every internal boundary (buffer size −1, exact, +1)
+- all values equal, random data with a fixed seed, damaged input
+- two or more large inputs that are close to the real ones but differ in character. Only these are timed
+- at least one **implementation broken on purpose** (`broken = true`), with a likely mistake such as a boundary off by one. If the judge misses it, add cases before you add candidates
+
+If a candidate can use a varying number of threads, put `{threads}` in its `cmd`. The judge runs it many times with different numbers, and a single answer that changes disqualifies it.
+
+```bash
+ultra race race.toml --check                                  # answers only
+ultra race race.toml --against v2 --only v3 --log race.jsonl  # just the current best, v2, and the new v3
+ultra race race.toml --log race.jsonl                         # all candidates, at the end
+```
+
+## 5. First remove work that need not be done
+
+If the same input keeps coming back (CI, builds, repeated analysis), try a cache as a candidate before you tune the inside. If nothing changed, return the earlier answer; if a part changed, redo only that part; otherwise compute everything as usual.
+
+Read [references/cache.md](references/cache.md) before you build one. Break any of these four rules and it will sometimes return an old answer.
+
+- Make the key from content (the input, the arguments, the settings that change the answer, the program itself). Do not go by modification time and size.
+- Store a hash with every answer, and check it on every read.
+- If some of the key's ingredients cannot be read, if a hash does not match, or if you cannot list all the ingredients, compute as usual. Never let the job fail because of the cache.
+- Do not store answers that failed, were cut short or timed out.
+
+Put `{cache}` in a candidate's `cmd`, and the judge tries old answers and damaged stored data by itself. Always include an implementation that goes by modification time, with `broken = true`.
+
+If CI, tests or lint are slow, use `ultra ci` instead of building your own cache. It skips a check that passed before until a file it depends on changes, and runs only what failed or changed. Read [references/ci.md](references/ci.md) before you add it.
+
+## 6. Race one change at a time
+
+Make the next candidate by adding **exactly one change** to the current best (at first, the reference). Put two together, and a change that does nothing stays in. Before you write your own, enter one candidate that uses a well-known fast library. After that, try things in the order in which they usually help:
+
+1. The algorithm, the order of work and the layout of data (reduce the number of items first, touch memory in the order it is laid out, shrink tables)
+2. If the heavy computing is in Python or Node, move only that part to Rust. Leave the screens and the reading of settings where they are
+3. Remove allocations and copies (borrow, reuse, allocate in bulk)
+4. Fewer branches and bounds checks in the innermost loop; compare 8 bytes at a time
 5. SIMD
-6. 並列化。始める前に [references/parallel.md](references/parallel.md) を読む。CPU時間は減らないので、1スレッドの数字も必ず並べる
-7. ビルド設定（LTO、PGO）。逆に遅くなることがあるので、同じように測る
+6. Threads. Read [references/parallel.md](references/parallel.md) first. CPU time does not go down, so always show the number for one thread as well
+7. Build settings (LTO, PGO). They can make things slower, so measure them the same way
 
-判定の扱い：
+What to do with a verdict:
 
-- 失格：捨てるか直す。速くても採らない。
-- 差なし：捨てる。
-- 片方のケースだけ遅くなる：どちらが大事か合格条件に戻って決め、報告に書く。
-- 1位を決める前に：まだ使っていない種で入力を作り直し、もう一度 `--check`。知っている入力の答えを覚えただけの実装は、同じ入力では何度走らせても合格する。
+- Disqualified: drop it or fix it. Do not take it, however fast it is.
+- No difference: drop it.
+- Slower in just one case: go back to the rules, decide which case matters more, and write that in the report.
+- Before you name a winner: make new inputs with seeds you have not used, and run `--check` again. An implementation that has just memorized the answers to the inputs it knows passes the same inputs however often you run them.
 
-**順番を入れ替えると、効くことがある。** 大きい所が片付くと、残りの割合が変わるからである。1位が決まったら、差なしで捨てた変更をもう一度だけ1つずつ足して測る。採った変更も1つずつ外して測り、外しても差なしなら消して、コードを短くする。
+**Changing the order can make a change pay off**, because once a big part is gone, the shares of the rest are different. When you have a winner, add each change you dropped for "no difference" once more, one at a time, and measure. Also take out each change you kept, one at a time, and if that makes no difference, delete it to keep the code short.
 
-**エージェントを並列で動かせるとき**は、触る関数が重ならない候補を同時に作らせると、試す時間が縮む。同じフォルダで作らせたり、同時に測ったりすると、正しい案まで失格や差なしになる。始める前に [references/agents.md](references/agents.md) を読む。
+**If you can run agents in parallel**, let them build candidates that touch different functions at the same time. If they work in the same folder or measure at the same time, even good ideas end up disqualified or as "no difference". Read [references/agents.md](references/agents.md) first.
 
-捨てた変更も `race.jsonl` に残す。「速くすると正確さが落ちる」のような対立は、妥協点を探す前に、場面や対象で分けて両立できないかを考える。
+Keep the dropped changes in `race.jsonl` too. Faced with a conflict such as "faster means less accurate", ask whether you can have both by separating situations or targets, before you look for a compromise.
 
-**やめどき**：目標に届いたとき、理論上の下限に近いとき、2回続けて「差なし」のとき。
+**When to stop**: the target is reached, you are close to the theoretical limit, or you got "no difference" twice in a row.
 
-**差なしでも目標が遠ければ、リレーに切り替える。** 続けてきたセッションは、自分の思い込みから抜けにくい。まっさらなセッションに、合格条件・参照実装・判定と、コメントを消した1位のコードだけを渡して交代する。会話も、試した案も、測った数字も渡さない。合格を決めるのは走者ではなく、走者に見せていない入力を持つ別の担当にする。始める前に [references/relay.md](references/relay.md) を読む。
+**If you got no difference but the target is still far away, switch to a relay.** A session that has gone on for long rarely gets out of its own assumptions. Hand over to a fresh session, with only the rules, the reference, the judge and the current best with its comments removed. No conversation, no list of what was tried, no numbers. The runner does not decide whether it passed; someone else does, with inputs the runner has not seen. Read [references/relay.md](references/relay.md) first.
 
-新しいセッションを始められないときは、1回だけ、1位のコードを見ずに合格条件から書き直した候補を作り、勝った部分だけを1位に移す。それでも変わらなければ終える。
+If you cannot start a new session, write one candidate from the rules alone, without looking at the current best, and move only the parts that win into the best. If that changes nothing, stop.
 
-## 7. 戻らないように固定する
+## 7. Lock it in
 
-- 参照実装はテスト側に残し、種を固定した乱数も含めて、答えを比べるテストを本体に入れる。
-- 小さくて入力の範囲がはっきりした関数は、証明ツール（Rust なら Kani）で全入力を調べる。1分で終わらなければテストで代える。
-- キャッシュには切る手段（`--no-cache` など）を付け、切った状態でも普段からテストを走らせる。
-- CI で速さを見るなら、ミリ秒ではなく、同じ機械で走らせた参照実装や相手との比に上限を置く。上限は下げるだけにする。
-- 対応する OS・CPU ごとに、速い処理のほうを本当に通っているか確かめる。x86 だけ速く、ARM の Mac では遅いまま、がよくある。
+- Keep the reference on the test side, and add a test to the project that compares the answers, random inputs with a fixed seed included.
+- For small functions with a clearly bounded input, check every input with a proof tool (Kani for Rust). If it does not finish within a minute, use tests instead.
+- Give a cache an off switch (such as `--no-cache`), and run the tests regularly with it off.
+- To watch speed in CI, limit the ratio to the reference or a rival on the same machine, not milliseconds. Only ever lower the limit.
+- For every OS and CPU you support, check that the fast path is really the one that runs. Fast on x86 but still slow on ARM Macs is a common result.
 
-## 8. 報告する
+## 8. Report
 
-- 1位と参照実装の比（ケースごと、1スレッドと全コア）、相手との比、メモリ、測った機械（混んだ機械や仮想マシンなら、それも）
-- 効いた変更と、捨てた変更
-- 確かめた範囲と、確かめていない範囲（別の OS・CPU、大きさ、壊れた入力）
+- The winner against the reference (per case, on one thread and on all cores), against the rival, memory, and the machine (say so if it was busy or virtual)
+- The changes that helped, and the ones that were dropped
+- What was checked, and what was not (other OSes and CPUs, sizes, damaged inputs)
 
-「〇倍」は条件をそろえて書く。片方が1スレッドで片方が全コアなら、その比は言語や書き方の差ではない。
+Write "N times as fast" only for equal conditions. If one side used one thread and the other all cores, the ratio does not show a difference in language or code.
 
-## 必要なときだけ読む
+If the judge disqualified a fast candidate, `ultra race race.toml --card` draws `red-card.png`, a picture that says how much faster the wrong code was. It holds no names and no data, and it goes nowhere by itself. Offer it when the person might like to show it.
 
-- 並列化するとき（遅くならない境目、分け方、答えが変わる不具合の見つけ方）：[references/parallel.md](references/parallel.md)
-- エージェントを並列で競わせるとき（場所と担当の分け方、渡す指示、合流）：[references/agents.md](references/agents.md)
-- 頭打ちから先へ進むとき（まっさらなセッションへの渡し方、見せない入力、危ない書き方の縛り、読めるコードを正本にする）：[references/relay.md](references/relay.md)
-- CI やテストが遅いとき（通った検査を飛ばす、順番、GitHub Actions の書き方）：[references/ci.md](references/ci.md)
-- Rust で書く・Rust に移すとき（1往復の縮め方、ビルド設定の試し方、よく効く書き方、`unsafe` の確かめ方、実測例、テストの置き方、Kani）：[references/rust.md](references/rust.md)
-- Rattle・Blood・Trust・whizzler を使うか聞かれたとき、この進め方の出どころ：[references/languages.md](references/languages.md)
-- 速さ以外の相談（設計、障害、画面、進め方）で型を引くとき：`ultra lookup 語 語`。章の一覧は `--list`
+## Read only when needed
+
+- For threads (the size below which they do not pay, how to split, how to find answers that change): [references/parallel.md](references/parallel.md)
+- For agents that compete in parallel (separate folders and tasks, what to tell them, merging): [references/agents.md](references/agents.md)
+- To get past a plateau (handing over to a fresh session, hidden inputs, limits on dangerous code, the readable code as the master copy): [references/relay.md](references/relay.md)
+- When CI or tests are slow (skipping what passed, the order, how to write it for GitHub Actions): [references/ci.md](references/ci.md)
+- For writing in Rust or moving to it (shorter rounds, build settings, what usually helps, checking `unsafe`, measurements, where to put tests, Kani): [references/rust.md](references/rust.md)
+- When asked whether to use Rattle, Blood, Trust or whizzler, and where this method comes from: [references/languages.md](references/languages.md)
+- For patterns on other subjects than speed (design, incidents, screens, ways of working): `ultra lookup word word`, in English or Japanese. `--list` shows the chapters

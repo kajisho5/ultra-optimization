@@ -11,30 +11,31 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Instant, SystemTime};
 
-const HELP: &str = r#"検査を走らせる。前に合格した時から何も変わっていない検査は、飛ばして「前回の合格を使用」と出す。
+const HELP: &str = r#"Run checks. A check that passed before and has not changed since is skipped, and reported as "passed before".
 
-使い方:
-  ultra ci ci.toml            変わった検査と、前に通らなかった検査だけを走らせる
-  ultra ci ci.toml --all      記録を使わずに、全部走らせる（main に入った後か、夜に 1 回）
-  ultra ci ci.toml --strict   files に書いたファイルだけを写したフォルダで走らせ、書き忘れを見つける
-  ultra ci ci.toml --list     走らせずに、何が残っているかを順番どおりに出す
-  ほかに --stop（1 つ失敗したら、残りを走らせずに終わる）、--record フォルダ（記録を置く所。省略時は .ultra）
+Usage:
+  ultra ci ci.toml            run what changed and what did not pass last time
+  ultra ci ci.toml --all      ignore the record and run everything (when new content reaches main, or nightly)
+  ultra ci ci.toml --strict   run in a folder that holds only the listed files, to find forgotten ones
+  ultra ci ci.toml --list     run nothing, just list what is left, in order
+  Also: --stop (stop at the first failure), --record FOLDER (where to keep the record, default .ultra)
 
 ci.toml:
   [[check]]
-  name = "単体の試験"
+  name = "unit tests"
   cmd = ["cargo", "test", "--locked"]
-  files = ["src", "tests", "Cargo.toml", "Cargo.lock"]   # 省略すると、リポの全部
-  before = [["rustup", "component", "add", "clippy"]]    # 準備。走らせる検査があるときだけ、先に 1 回
-  with = [["rustc", "--version"]]                        # 答えを変える道具。出力をキーに入れる
-  env = ["RUSTFLAGS"]                                    # 答えを変える環境変数。値をキーに入れる
+  files = ["src", "tests", "Cargo.toml", "Cargo.lock"]   # default: the whole repository
+  before = [["rustup", "component", "add", "clippy"]]    # preparation, run once, and only if a check has to run
+  with = [["rustc", "--version"]]                        # tools that change the result. Their output goes into the key
+  env = ["RUSTFLAGS"]                                    # variables that change the result. Their values go into the key
 
-記録のキーは、cmd・before・files の中身・with の出力・env の値・OS と CPU の種類で作る。どれか 1 つでも変わったら走らせ直す。
-パスも、コマンドを走らせる場所も、リポのいちばん上のフォルダ。git が無視するファイルは、キーに入らない。
+The key is made of cmd, before, the content of files, the output of with, the values of env, the OS and the CPU type.
+If any of them changes, the check runs again. Paths and commands start at the top folder of the repository.
+Files that git ignores do not count.
 
-順番は、前に失敗したもの → 初めてのもの → 前に早く終わったもの。失敗と、途中で止めたものは記録しない。
+Order: failed last time, then new, then quickest first. Failures and interrupted checks are not recorded.
 
-終了コード: 0 全部合格 / 1 失敗がある / 2 設定の誤り"#;
+Exit codes: 0 all passed / 1 something failed / 2 bad settings"#;
 
 struct Check {
     name: String,
@@ -51,26 +52,26 @@ fn load(path: &Path) -> Result<(PathBuf, Vec<Check>), String> {
     let (base, all) = conf::read(path, &["check"])?;
     let (top, tables) = (&all[0][0], &all[1]);
     if let Some((key, _)) = top.first() {
-        return Err(format!("{key} は、[[check]] の下に書いてください"));
+        return Err(format!("{key} belongs under [[check]]"));
     }
     if tables.is_empty() {
-        return Err("[[check]] がありません".into());
+        return Err("there is no [[check]]".into());
     }
     let one = |(table, name): (&Table, String)| {
         // 書き間違いを読み飛ばすと、変わったのに走らせない検査ができる
         if let Some((key, _)) = table.iter().find(|(key, _)| !KNOWN.contains(&key.as_str())) {
-            return Err(format!("{name} の {key} は、知らない設定です（使えるのは {}）", KNOWN.join("、")));
+            return Err(format!("{name}: unknown setting {key} (known: {})", KNOWN.join(", ")));
         }
-        let what = |key: &str| format!("{name} の {key}");
+        let what = |key: &str| format!("{key} of {name}");
         let words = |key: &str| conf::get(table, key).map_or(Ok(vec![]), |v| conf::list(v, &what(key)));
         let commands = |key: &str| match conf::get(table, key) {
             None => Ok(vec![]),
-            Some(Value::List(all)) => all.iter().map(|one| conf::list(one, &format!("{} の 1 つ 1 つ", what(key)))).collect(),
-            Some(_) => Err(format!("{} は、コマンドの配列の配列で書いてください", what(key))),
+            Some(Value::List(all)) => all.iter().map(|one| conf::list(one, &format!("each item in {}", what(key)))).collect(),
+            Some(_) => Err(format!("{} must be an array of commands, each an array", what(key))),
         };
         let cmd = words("cmd")?;
         if cmd.is_empty() {
-            return Err(format!("{} がありません", what("cmd")));
+            return Err(format!("{} is missing", what("cmd")));
         }
         Ok(Check { cmd, files: words("files")?, before: commands("before")?, with: commands("with")?, env: words("env")?, name })
     };
@@ -78,8 +79,8 @@ fn load(path: &Path) -> Result<(PathBuf, Vec<Check>), String> {
 }
 
 fn git(at: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let done = Command::new("git").arg("-C").arg(at).args(args).output().map_err(|e| format!("git を起動できません（{e}）"))?;
-    let error = || format!("git {} が失敗しました（{}）", args[0], String::from_utf8_lossy(&done.stderr).trim());
+    let done = Command::new("git").arg("-C").arg(at).args(args).output().map_err(|e| format!("cannot start git ({e})"))?;
+    let error = || format!("git {} failed ({})", args[0], String::from_utf8_lossy(&done.stderr).trim());
     if done.status.success() { Ok(done.stdout) } else { Err(error()) }
 }
 
@@ -87,14 +88,14 @@ fn git(at: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 fn listing(root: &Path, check: &Check) -> Result<Vec<String>, String> {
     let ask = |what: &[&str]| -> Result<Vec<String>, String> {
         let out = git(root, &[&["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"], what].concat())?;
-        let text = String::from_utf8(out).map_err(|_| "UTF-8 でないファイル名があります".to_string())?;
+        let text = String::from_utf8(out).map_err(|_| "a file name is not UTF-8".to_string())?;
         Ok(text.split_terminator('\0').map(String::from).collect())
     };
     let mut all = if check.files.is_empty() { ask(&[])? } else { vec![] };
     for file in &check.files {
         let found = ask(&[file])?;
         if found.is_empty() {
-            return Err(format!("{} の files の {file} に当たるファイルがありません", check.name));
+            return Err(format!("files of {}: nothing matches {file}", check.name));
         }
         all.extend(found);
     }
@@ -135,7 +136,7 @@ fn key(root: &Path, check: &Check, files: &[String]) -> Result<String, String> {
     parts.count(check.with.len());
     for cmd in &check.with {
         let done = Command::new(program(root, &cmd[0])).args(&cmd[1..]).current_dir(root).stdin(Stdio::null()).output();
-        let done = done.ok().filter(|done| done.status.success()).ok_or(format!("{} が答えを返さない", cmd.join(" ")))?;
+        let done = done.ok().filter(|done| done.status.success()).ok_or(format!("{} gives no answer", cmd.join(" ")))?;
         parts.all(cmd);
         parts.add(done.stdout);
         parts.add(done.stderr);
@@ -146,7 +147,7 @@ fn key(root: &Path, check: &Check, files: &[String]) -> Result<String, String> {
         let mut look = || -> std::io::Result<bool> {
             let about = match fs::symlink_metadata(&path) {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    parts.add("消えた");
+                    parts.add("gone");
                     return Ok(true);
                 }
                 about => about?,
@@ -166,8 +167,8 @@ fn key(root: &Path, check: &Check, files: &[String]) -> Result<String, String> {
         };
         match look() {
             Ok(true) => {}
-            Ok(false) => return Err(format!("{name} は別のリポ（サブモジュール）で、中身を確かめられない")),
-            Err(e) => return Err(format!("{name} を読めない（{e}）")),
+            Ok(false) => return Err(format!("{name} is another repository (a submodule) whose content cannot be checked")),
+            Err(e) => return Err(format!("{name} cannot be read ({e})")),
         }
     }
     let hash = sha256(&parts.0[..]).map_err(|e| e.to_string())?;
@@ -246,8 +247,8 @@ fn execute(cmd: &[String], at: &Path) -> Result<(), String> {
     let _turn = quiet::wait(false);
     match Command::new(program(at, &cmd[0])).args(&cmd[1..]).current_dir(at).env(HELD, "1").stdin(Stdio::null()).status() {
         Ok(status) if status.success() => Ok(()),
-        Ok(status) => Err(format!("{} の終了コードが {}", cmd[0], code(status))),
-        Err(e) => Err(format!("{} を起動できない（{e}）", cmd[0])),
+        Ok(status) => Err(format!("{} exited with {}", cmd[0], code(status))),
+        Err(e) => Err(format!("{} cannot be started ({e})", cmd[0])),
     }
 }
 
@@ -271,8 +272,8 @@ pub fn main(mut args: Vec<String>) -> u8 {
     let (every, strict, list, stop) = (flag(&mut args, "--all"), flag(&mut args, "--strict"), flag(&mut args, "--list"), flag(&mut args, "--stop"));
     let record = option(&mut args, "--record");
     no_more_options(&args);
-    let [path] = args.as_slice() else { misuse("ci.toml を 1 つだけ書いてください（ultra ci --help で書式が出ます）") };
-    let wrong = |e: String| -> ! { misuse(&format!("設定の誤り: {e}")) };
+    let [path] = args.as_slice() else { misuse("name one ci.toml (format: ultra ci --help)") };
+    let wrong = |e: String| -> ! { misuse(&format!("bad settings: {e}")) };
     let (base, checks) = load(Path::new(path)).unwrap_or_else(|e| wrong(e));
     let root = git(&base, &["rev-parse", "--show-toplevel"]).unwrap_or_else(|e| wrong(e));
     let root = PathBuf::from(String::from_utf8_lossy(&root).trim_end());
@@ -283,7 +284,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
         let files = listing(&root, check).unwrap_or_else(|e| wrong(e));
         let key = key(&root, check, &files);
         if let Some(seconds) = key.as_ref().ok().filter(|_| !every && !strict).and_then(|key| book.passed(key)) {
-            say!("前回の合格を使用  {}（前回 {seconds:.1} 秒）", check.name);
+            say!("passed before  {} ({seconds:.1} s last time)", check.name);
             (skipped, saved) = (skipped + 1, saved + seconds);
         } else {
             todo.push((check, files, key));
@@ -294,7 +295,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
         a.cmp(&b).then(long_a.total_cmp(&long_b))
     });
     if list {
-        todo.iter().for_each(|(check, ..)| say!("走らせる  {}", check.name));
+        todo.iter().for_each(|(check, ..)| say!("to run  {}", check.name));
         return 0;
     }
 
@@ -303,13 +304,13 @@ pub fn main(mut args: Vec<String>) -> u8 {
     for (i, (check, files, key)) in todo.iter().enumerate() {
         say!("---- {}", check.name);
         if let Err(why) = key {
-            say!("（{why}ので、合格しても記録しない）");
+            say!("({why}, so a pass will not be recorded)");
         }
         // 中でビルドもするので、メモリの上ではなく、ふつうの一時フォルダに置く
         let scratch = strict.then(|| Scratch::on(std::env::temp_dir()));
         let at = scratch.as_ref().map_or(root.clone(), |s| s.at("only"));
         if strict && let Err(e) = copy(&root, files, &at) {
-            misuse(&format!("一時フォルダに写せません（{e}）"));
+            misuse(&format!("cannot copy to the temporary folder ({e})"));
         }
         let start = Instant::now();
         // 同じ準備は、1 回だけ
@@ -326,34 +327,34 @@ pub fn main(mut args: Vec<String>) -> u8 {
         let still = |old: &&String| listing(&root, check).and_then(|files| self::key(&root, check, &files)).is_ok_and(|new| new == **old);
         let sure = key.as_ref().ok().filter(|key| end.is_err() || still(key));
         if !strict && end.is_ok() && key.is_ok() && sure.is_none() {
-            say!("（走っている間に、材料のファイルが変わったので記録しない。検査が作るファイルは、.gitignore に入れるか files から外す）");
+            say!("(not recorded: listed files changed during the run. Put files that the check creates in .gitignore, or take them out of files)");
         }
         // --strict は写しの中の結果なので、記録しない
         if !strict && let Err(e) = book.keep(&check.name, sure.map(String::as_str), seconds, end.is_ok()) {
-            say!("注意: 記録を {} に書けない（{e}）。次も同じ検査を走らせる", book.at.display());
+            say!("note: cannot write the record to {} ({e}). The same checks will run next time", book.at.display());
         }
         match end {
             Ok(()) => {
-                say!("合格  {}（{seconds:.1} 秒）", check.name);
+                say!("passed  {} ({seconds:.1} s)", check.name);
                 passed += 1;
             }
             Err(why) => {
-                say!("失敗  {}（{seconds:.1} 秒）  {why}", check.name);
+                say!("failed  {} ({seconds:.1} s)  {why}", check.name);
                 failed.push(check.name.as_str());
                 if stop && i + 1 < left {
-                    say!("残り {} 件は走らせていない（--stop）", left - i - 1);
+                    say!("{} not run (--stop)", left - i - 1);
                     break;
                 }
             }
         }
     }
     let _ = book.tidy();
-    let time = if skipped > 0 { format!("（前に走らせたときは、あわせて {saved:.1} 秒）") } else { String::new() };
-    say!("\n合格 {passed}、前回の合格を使用 {skipped}{time}、失敗 {}", failed.len());
+    let time = if skipped > 0 { format!(" ({saved:.1} s in all last time)") } else { String::new() };
+    say!("\npassed {passed}, passed before {skipped}{time}, failed {}", failed.len());
     if !failed.is_empty() {
-        say!("失敗したもの: {}", failed.join("、"));
+        say!("failed: {}", failed.join(", "));
         if strict {
-            say!("ふだんは通る検査がここで落ちたら、files に書き忘れがある");
+            say!("if a check fails only here, a file is missing from its files");
         }
     }
     u8::from(!failed.is_empty())

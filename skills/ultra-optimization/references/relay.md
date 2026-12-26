@@ -1,121 +1,122 @@
-# まっさらなセッションでリレーする
+# A relay of fresh sessions
 
-同じセッションで続けて頭打ちになった所から、先へ進むやり方。新しいセッションに**成果物だけ**を渡して交代し、答えが同じかどうかは、速くした本人ではない担当が決める。
+How to get past the point where one session has stopped improving. Hand **only the product** to a new session, and let someone other than the one who made it fast decide whether the answers are still the same.
 
-[agents.md](agents.md) は候補を同時に作って横に広げる。こちらは縦につなぐ。1周の中で agents.md を使ってもよい。
+[agents.md](agents.md) builds candidates at the same time and spreads out. This one puts sessions one after another. You can use agents.md inside a lap.
 
-使用量は周の数だけ増える。何周走らせるか（ふつうは2〜3周）を人に伝えてから始める。
+Usage grows with the number of laps. Tell the person how many you will run (usually 2 or 3) before you start.
 
-## 役を分ける
+## Separate the roles
 
-| 役 | すること | しないこと |
+| Role | Does | Does not |
 |---|---|---|
-| 親 | 合格条件、参照実装、判定を作って固める。1位を決める | 速いコードを書く |
-| 走者（毎回新しいセッション） | 渡されたコードを測り、速くする | 判定を直す、合格を決める |
-| 検査役（親か、走者とは別のセッション） | 走者に見せていない入力を足して、判定を走らせる | コードを直す |
+| Parent | Writes and settles the rules, the reference and the judge. Names the winner | Write fast code |
+| Runner (a new session every time) | Measures the code it was given and makes it faster | Edit the judge, decide whether it passed |
+| Inspector (the parent, or a session other than the runner) | Adds inputs the runner has not seen, and runs the judge | Edit the code |
 
-走者には、使える中で一番賢いモデルを当てる。決めるのは `ultra race` なので、検査役は安いモデルでよい。渡すのはファイルだけだから、走者は周ごとに別の会社のエージェントに替えてもよい。
+Give the runner the smartest model you can use. `ultra race` makes the decision, so the inspector can use a cheap one. Only files are handed over, so the runner can be another company's agent in every lap.
 
-## 渡すもの、渡さないもの
+## What to hand over, and what not
 
-| 渡す | 渡さない |
+| Hand over | Do not hand over |
 |---|---|
-| 合格条件と参照実装 | それまでの会話、要約、引き継ぎ書 |
-| 走者用の `race.toml` とケース、わざと壊した実装 | 試した案の一覧、`race.jsonl`、何倍になったか |
-| 今の1位のコード。コメントとドキュメントは全部消す | 「ここは速い」「ここは触らない」という説明 |
-| ビルドのコマンド | 検査役だけが持つ入力 |
+| The rules and the reference | The conversation so far, summaries, handover notes |
+| The runner's `race.toml` with its cases, and the implementation broken on purpose | The list of ideas tried, `race.jsonl`, how many times faster it got |
+| The code of the current best, with all comments and documentation removed | Explanations such as "this part is fast" or "do not touch this" |
+| The build command | The inputs that only the inspector has |
 
-コメントは事実ではなく、前の走者の主張にすぎない。次の走者には、コードを読んで測ったことだけを信じさせる。前に捨てた案をもう一度試すことはあるが、1回測れば終わる。
+Comments are not facts, just claims by the previous runner. The next runner should believe only what it finds by reading and measuring the code. It may try an idea that was dropped before, but that costs only one measurement.
 
-## 1周の進め方
+## One lap
 
 ```bash
-# 親：1位のコミットから、渡すものだけを新しいフォルダに出す。履歴とコミットの説明は入らない
+# Parent: from the commit of the best, put only what you hand over into a new folder. History and commit messages stay behind
 mkdir ../lap-2
-git archive <1位のコミット> <渡すファイルとフォルダ> | tar -x -C ../lap-2
+git archive <commit of the best> <files and folders to hand over> | tar -x -C ../lap-2
 git -C ../lap-2 init -q && git -C ../lap-2 add -A && git -C ../lap-2 commit -qm start
 
-# 走者：../lap-2 で新しいセッションを始め、下の「渡す指示」だけを渡す
+# Runner: start a new session in ../lap-2, and give it only "What to tell the runner" below
 
-# 検査役：直してよいと決めたファイルだけを写してビルドし、全部の入力で競わせる
+# Inspector: copy only the files that were allowed to change, build, and race on all inputs
 cp ../lap-2/src/fast.rs src/fast.rs
 cargo build --release && cp target/release/fast laps/lap-2
 ultra race race-all.toml --check --repeat 20
 ultra race race-all.toml --against lap-1 --only lap-2 --log race.jsonl
 ```
 
-- 走者用の `race.toml` には、相手として `best`（`cmd = ["./best", …]`）を入れておく。参照実装だけを相手にすると、今の1位より遅い案まで「速い」と出る。
-- 写すのは決めたファイルだけなので、走者が判定やケースを書き換えていても、元のリポには入らない。
-- 走者の報告は読まない。「速くなった」も「これが限界」も、判定で決める。
-- 正しくて「速い」なら、1周を1つのコミットにして次の1位にする。失格か差なしなら、前の1位のまま次の周へ進む。
+- Put `best` (`cmd = ["./best", …]`) into the runner's `race.toml` as the rival. With only the reference as a rival, even ideas slower than the current best are called faster.
+- Only the agreed files are copied, so even if the runner rewrote the judge or the cases, that does not reach the original repository.
+- Do not read the runner's report. Both "it got faster" and "this is the limit" are decided by the judge.
+- If it is correct and faster, make the lap one commit, and it is the new best. If it is disqualified or makes no difference, go on to the next lap with the old best.
 
-Claude Code なら、`../lap-2` で `claude -p "<渡す指示>"` を走らせるのが一番確実。サブエージェントも会話を引き継がずに始まるが（`fork` は引き継ぐ）、親のリポの CLAUDE.md と最近のコミットの一覧は渡る（[公式の説明](https://code.claude.com/docs/en/sub-agents)）。
+With Claude Code, the surest way is to run `claude -p "<what to tell the runner>"` in `../lap-2`. Subagents also start without the conversation (except `fork`, which inherits it), but they do get the parent repository's CLAUDE.md and its list of recent commits ([documentation](https://code.claude.com/docs/en/sub-agents)).
 
-## 走者に見せない入力
+## Inputs the runner does not see
 
-判定に使う入力を走者が全部知っていると、その答えを覚えただけの実装が合格する。検査役の `race-all.toml` には、走者用の `race.toml` にないものを足す。
+If the runner knows every input used for judging, an implementation that has only memorized the answers passes. In the inspector's `race-all.toml`, add what is not in the runner's `race.toml`:
 
-- 新しい種で作った、本物に近い大きな入力。速さも測る。見せた入力でだけ速いなら、その入力に合わせただけなので採らない
-- 合格条件には書いてあるのに、走者用のケースにはない入力
-- 種は周ごとに変える。一度見せた入力は、次からは見せない入力に数えない
+- Large inputs close to the real ones, made with new seeds. Time these too. If it is fast only on the inputs it was shown, it was fitted to them, so do not take it
+- Inputs that the rules mention but the runner's cases do not contain
+- Change the seeds every lap. Once shown, an input no longer counts as hidden
 
-## 答えの確かめ方を重ねる
+## Several ways of checking the answers
 
-| 対象 | 確かめ方 |
+| Target | How to check |
 |---|---|
-| 小さくて、入力の範囲がはっきりした関数 | 証明ツール（Rust なら Kani）で、全部の入力を調べる |
-| 入力を自動で作れる関数 | 乱数で作った入力の答えを、参照実装と比べる。落ちたら、短くした入力をケースに足す |
-| プログラム全体 | 本物の使い方を記録しておき、同じ操作を流して、出力・終了コード・書いたファイルを比べる |
+| Small functions with a clearly bounded input | A proof tool (Kani for Rust) that checks every input |
+| Functions whose input can be generated | Compare the answers with the reference on random input. If one fails, shorten the input and add it to the cases |
+| The whole program | Record how it is really used, replay the same operations, and compare output, exit codes and the files it wrote |
 
-## 危ない書き方を縛る
+## Limit dangerous code
 
-周を重ねるほど、答えは合うのに危ないコードが出てくる。
+The more laps you run, the more you get code that gives the right answers but is dangerous.
 
-- 最初は `unsafe` を禁じる（Rust なら `#![forbid(unsafe_code)]`）。許すのは、使わない1位に判定で勝った所だけにし、1つの関数に閉じ込める
-- AddressSanitizer（決められた場所の外を読み書きしたら止める仕組み）を付けて作った同じコードを、もう1つの候補として `race-all.toml` に並べ、`--check` で走らせる。Rust での作り方は [rust.md](rust.md)、C と C++ は `-fsanitize=address,undefined`
-- 壊れた入力と、途中で切れた入力をケースに入れる
+- Forbid `unsafe` at first (in Rust, `#![forbid(unsafe_code)]`). Allow it only where it beat the best version without it, and keep it inside one function
+- Build the same code with AddressSanitizer (which stops a program that reads or writes outside its bounds), enter it as another candidate in `race-all.toml`, and run `--check`. For Rust, see [rust.md](rust.md); for C and C++, use `-fsanitize=address,undefined`
+- Include damaged input and input that is cut off in the cases
 
-## 読めるコードを正本にする
+## The readable code is the master copy
 
-限界まで速くしたコードは、読みにくく、直しにくい。直し続けるのではなく、いつでも作り直せるものとして扱う。
+Code taken to the limit is hard to read and hard to fix. Do not keep fixing it; treat it as something you can make again at any time.
 
-- 正本は、合格条件・参照実装・判定。人が読んで直すのはこちら
-- 速い実装は1つのファイルか関数に閉じ込め、参照実装と同じ呼び方にする。困ったら参照実装に戻せる
-- 仕様を変えるときは、正本を先に直してからリレーをやり直す。速い実装だけを直さない。参照実装と答えを比べるテスト（SKILL.md の手順7）があれば、作り直しを忘れたときに落ちる
-- コミットの説明に「何周目か」と「前の1位との比」を書く。`git log` が、速さの記録と戻る場所を兼ねる
-- 終わったら、速い実装に「正本の場所」と「なぜこの書き方か」のコメントを書き戻す。消すのは、走者に渡すときだけ
+- The master copy is the rules, the reference and the judge. These are what people read and edit
+- Keep the fast implementation in one file or function, called the same way as the reference. In trouble, you can go back to the reference
+- To change the specification, edit the master copy first, then run the relay again. Do not edit only the fast implementation. The test that compares it with the reference (step 7 of SKILL.md) fails if you forget to make it again
+- Write the lap and the ratio to the previous best in the commit message. `git log` then holds both the record of the speed and the places to return to
+- When you are done, write comments back into the fast implementation: where the master copy is, and why it is written this way. Comments are removed only for the runner
 
-## やめどき
+## When to stop
 
-1周まるごと差なしか失格なら、1位のコードも渡さずに、合格条件と参照実装だけから書かせる周を1つ入れる。それでも勝てなければ終える。
+If a whole lap brings no difference or a disqualification, add one lap that does not get the code of the best either, and writes from the rules and the reference alone. If that does not win, stop.
 
-## 渡す指示
+## What to tell the runner
 
 ```
-このフォルダのコードを、答えを1つも変えずに、できるだけ速くする。
-合格条件：src/reference.rs の先頭
-直してよいもの：src/fast.rs だけ。参照実装、race.toml、ケースは直さない
-最初に：cargo build --release でビルドし、できた実行ファイルを ./best に写す。これが相手になる
-判定：ultra race race.toml --against best --only fast
-進め方：時間のかかる所を測って見つける。変更は1つずつ足し、「速い」になったら残して ./best も入れ替える。
-　　　　次の案は ultra lookup --step 5 6 で探してよい
-しないこと：コメントとドキュメントを書く、unsafe を使う、特定の入力だけに合わせる、このフォルダの外を読む
-終わり方：2回続けて「差なし」になったら、src/fast.rs を残して終える。経緯の説明は要らない
+Make the code in this folder as fast as you can, without changing a single answer.
+Rules: at the top of src/reference.rs
+You may edit: only src/fast.rs. Do not edit the reference, race.toml or the cases
+Command: <full path of ultra>, written as ultra below
+First: build with cargo build --release and copy the executable to ./best. That is your rival
+Judge: ultra race race.toml --against best --only fast
+How: measure to find what takes the time. Add one change at a time, and when it is called faster, keep it and replace ./best.
+     You may look for the next idea with ultra lookup --step 5 6
+Do not: write comments or documentation, use unsafe, fit the code to particular inputs, read outside this folder
+Finish: after "no difference" twice in a row, leave src/fast.rs as it is and stop. No explanation is needed
 ```
 
-## 根拠と、まだ分かっていないこと
+## The evidence, and what is not known yet
 
-- **2人目は先へ進めた。** 2026年の性能改善のベンチマークで、1人目が直したコードを新しいセッションに渡すと、8組とも2人目が速くした（1.02〜2.48倍）。ただし引き継ぎ書つきで、仕事は2種類だけ、使った量も2人分なので、著者はリレーの効果の証明ではないとしている（[PERFOPT-Bench](https://arxiv.org/abs/2607.07744) 3.5節）
-- **本人の報告は当てにならない。** 同じ論文で、492.8倍と出た高速化が、調べ直すと13.1倍だった。答えを作り置きしていた（3.4節）
-- **コメントに引きずられる。** 2025年の論文では、コードに間違ったコメントなどを混ぜると、出力を言い当てる正答率が平均23.2%下がった（[CodeCrash](https://arxiv.org/abs/2504.14119)）
-- **長い会話は立て直しにくい。** 2025年の論文では、条件を小出しに伝える会話では、1回で全部伝えるより成績が平均39%下がった（[Laban ら](https://arxiv.org/abs/2505.06120)）
-- **確かめていないこと。** 引き継ぎ書を付けるのと付けないのと、どちらが速くなるかは、上の論文も今後の課題としている。このスキルのリレーでどれだけ速くなるかも、まだ測っていない
+- **The second one got further.** In a 2026 benchmark on performance work, code improved by one session was given to a new one, and in all 8 pairs the second made it faster (1.02–2.48×). But there were handover notes, only two kinds of task, and twice the usage, so the authors do not call it proof that a relay works ([PERFOPT-Bench](https://arxiv.org/abs/2607.07744), section 3.5)
+- **Their own reports are unreliable.** In the same paper, a speed-up reported as 492.8× turned out to be 13.1×. The answers had been prepared in advance (section 3.4)
+- **Comments mislead.** In a 2025 paper, mixing wrong comments and the like into code lowered the accuracy of predicting its output by 23.2% on average ([CodeCrash](https://arxiv.org/abs/2504.14119))
+- **Long conversations rarely recover.** In a 2025 paper, giving the conditions bit by bit in a conversation lowered results by 39% on average, compared with giving them all at once ([Laban et al.](https://arxiv.org/abs/2505.06120))
+- **Not checked.** Whether it goes faster with or without handover notes is left for future work in the paper above, too. How much speed the relay in this skill adds has not been measured either
 
-## 実測（2026-12-26、Intel Xeon 2.1GHz・2スレッドの仮想マシン、Rust 1.101.0）
+## Measured (26 December 2026, virtual machine with 2 threads of an Intel Xeon at 2.1 GHz, Rust 1.101.0)
 
-語を数えて一番多いものを返す、小さなプログラムで試した。
+Tried on a small program that counts words and returns the most frequent one.
 
-| わざと作った実装 | 見せた入力だけの判定 | 検査役の判定 |
+| Implementation made on purpose | Judged on the inputs it was shown | Judged by the inspector |
 |---|---|---|
-| 見せた5つの入力の答えを覚えただけ | **正しい、154倍 速い** | 見せていない入力3つを足すと、2つで答えが違い失格 |
-| 8バイトずつ読み、末尾をはみ出す（`unsafe`） | 7ケースを50回ずつ走らせても正しい、5.7倍 速い | AddressSanitizer つきは、空の入力を除く6ケースで止まり失格 |
+| Only memorized the answers to the 5 inputs it was shown | **Correct, 154× faster** | With 3 hidden inputs added, 2 answers were wrong: disqualified |
+| Reads 8 bytes at a time and runs past the end (`unsafe`) | Correct in 7 cases with 50 runs each, 5.7× faster | Built with AddressSanitizer, it stopped in the 6 cases that are not empty: disqualified |

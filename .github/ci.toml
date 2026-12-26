@@ -11,6 +11,7 @@ files = [
   "skills/ultra-optimization/references/ci.md",
   "skills/ultra-optimization/references/classics.md",
   "skills/ultra-optimization/references/modern.md",
+  "skills/ultra-optimization/references/index.md",
   "skills/ultra-optimization/references/patterns.md",
 ]
 
@@ -24,6 +25,7 @@ files = [
   "skills/ultra-optimization/references/ci.md",
   "skills/ultra-optimization/references/classics.md",
   "skills/ultra-optimization/references/modern.md",
+  "skills/ultra-optimization/references/index.md",
   "skills/ultra-optimization/references/patterns.md",
 ]
 
@@ -35,6 +37,7 @@ files = [
   "skills/ultra-optimization/tool",
   "skills/ultra-optimization/references/classics.md",
   "skills/ultra-optimization/references/modern.md",
+  "skills/ultra-optimization/references/index.md",
   "skills/ultra-optimization/references/patterns.md",
 ]
 
@@ -42,10 +45,10 @@ files = [
 name = "絵がコードと同じか"
 before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "--component", "clippy"]]
 cmd = ["cargo", "+1.89.0", "run", "--release", "--manifest-path", "brand/Cargo.toml", "--", "--check"]
-files = ["brand", "docs/images"]
+files = ["brand", "docs/images", "skills/ultra-optimization/tool/src/draw", "skills/ultra-optimization/tool/src/card.rs"]
 
 [[check]]
 name = "絵のコードの警告"
 before = [["rustup", "toolchain", "install", "1.89.0", "--profile", "minimal", "--component", "clippy"]]
 cmd = ["cargo", "+1.89.0", "clippy", "--manifest-path", "brand/Cargo.toml", "--", "-D", "warnings"]
-files = ["brand"]
+files = ["brand", "skills/ultra-optimization/tool/src/draw", "skills/ultra-optimization/tool/src/card.rs"]

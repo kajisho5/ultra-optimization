@@ -14,11 +14,11 @@ pub const HELD: &str = "ULTRA_HELD";
 pub fn wait(alone: bool) -> Option<File> {
     if std::env::var_os(HELD).is_some() {
         if alone {
-            eprintln!("注意: ほかの ultra の中で測っているので、別の仕事と重なって数字がぶれることがあります");
+            eprintln!("note: timing inside another ultra, so other work may overlap and blur the numbers");
         }
         return None;
     }
-    take(alone).map_err(|e| eprintln!("注意: 計測の順番待ちができません（{e}）。同時に測っているものがないか、自分で確かめてください")).ok()
+    take(alone).map_err(|e| eprintln!("note: cannot queue for timing ({e}). Make sure nothing else is being timed right now")).ok()
 }
 
 fn take(alone: bool) -> std::io::Result<File> {
@@ -41,7 +41,7 @@ fn hold(file: &File, alone: bool, told: &mut bool) -> std::io::Result<()> {
         Err(TryLockError::WouldBlock) => {}
     }
     if !std::mem::replace(told, true) {
-        eprintln!("ほかの計測か仕事が終わるのを待っています");
+        eprintln!("waiting for another timing or job to finish");
     }
     if alone { file.lock() } else { file.lock_shared() }
 }
@@ -51,11 +51,11 @@ pub fn busy(mut args: Vec<String>) -> u8 {
     if args.first().is_some_and(|a| a == "--") {
         args.remove(0);
     }
-    let Some((program, rest)) = args.split_first() else { misuse("走らせるコマンドを書いてください（例: ultra busy -- cargo build --release）") };
+    let Some((program, rest)) = args.split_first() else { misuse("name a command to run (e.g. ultra busy -- cargo build --release)") };
     let _turn = wait(false);
     match Command::new(program).args(rest).env(HELD, "1").status() {
         Ok(status) => code(status).try_into().unwrap_or(1),
-        Err(e) => misuse(&format!("{program} を起動できません（{e}）")),
+        Err(e) => misuse(&format!("cannot start {program} ({e})")),
     }
 }
 
