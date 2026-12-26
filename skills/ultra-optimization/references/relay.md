@@ -99,7 +99,7 @@ Command: <full path of ultra>, written as ultra below
 First: build with cargo build --release and copy the executable to ./best. That is your rival
 Judge: ultra race race.toml --against best --only fast
 How: measure to find what takes the time. Add one change at a time, and when it is called faster, keep it and replace ./best.
-     You may look for the next idea with ultra lookup --step 5 6
+     Take the next change from ultra next race.toml, with a record of your own
 Do not: write comments or documentation, use unsafe, fit the code to particular inputs, read outside this folder
 Finish: after "no difference" twice in a row, leave src/fast.rs as it is and stop. No explanation is needed
 ```

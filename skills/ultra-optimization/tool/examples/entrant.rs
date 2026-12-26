@@ -58,6 +58,13 @@ fn main() {
         // 4096 バイトちょうどのときだけ、最後のバイトを数え忘れる
         "broken" if data.len() == 4096 => answer = count(&data[..4095]),
         "broken" => {}
+        // 間違えるうえに、slow と同じだけ待つ
+        "broken-slow" => {
+            thread::sleep(Duration::from_millis(60));
+            if data.len() == 4096 {
+                answer.push('!');
+            }
+        }
         // 合計を変えずに、隣の数へ 1 つだけ移す。参照実装とはバイトが違う
         "shifts" if !data.is_empty() => {
             let mut all: Vec<i64> = answer.lines().map(|l| l.parse().unwrap()).collect();

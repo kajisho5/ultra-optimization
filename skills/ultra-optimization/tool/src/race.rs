@@ -25,6 +25,7 @@ Usage:
   --repeat N (how many times to run each case while checking answers)
 
 race.toml:
+  # [[knob]] and build are for ultra sweep (see ultra sweep --help). Here, every knob has its first value
   rounds = 11            # rounds of timing (default 11)
   min_gain = 1.03        # anything smaller is "no difference" (default 1.03)
 
@@ -75,7 +76,7 @@ The red card needs a gain of at least 10 ms that is larger than the wobble of th
 
 Exit codes: 0 all correct / 1 a candidate was wrong, or the judge is too lenient / 2 bad settings"#;
 
-fn wrong_setting(message: &str) -> ! {
+pub fn wrong_setting(message: &str) -> ! {
     misuse(&format!("bad settings: {message}"))
 }
 
@@ -383,6 +384,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
     let [path] = args.as_slice() else { misuse("name one race.toml (format: ultra race --help)") };
 
     let mut conf = conf::load(Path::new(path)).unwrap_or_else(|e| wrong_setting(&e));
+    conf.settle();
     let rounds = rounds.unwrap_or(conf.rounds);
     if rounds < 4 {
         wrong_setting("rounds must be 4 or more, or noise cannot be told from speed");
@@ -430,7 +432,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
         };
         let cpu = cpu();
         let turn = quiet::wait(true);
-        let (results, changed) = race(&all, &racers, rival, rounds, fixed[rival], &mine, &cpu);
+        let (results, changed, _) = race(&all, &racers, rival, rounds, fixed[rival], &mine, &cpu);
         drop(turn);
         for (&i, why) in racers.iter().filter_map(|i| Some((i, changed.get(i)?))) {
             failed = true;
@@ -449,6 +451,79 @@ pub fn main(mut args: Vec<String>) -> u8 {
         }
     }
     u8::from(failed)
+}
+
+/// 全部のケースをまとめた判定
+pub struct Verdict {
+    pub name: String,
+    /// 答えを間違えたときの、最初の例
+    pub wrong: Option<String>,
+    /// 今の 1 位の何倍速いか（ケースごとの比の幾何平均）
+    pub gain: f64,
+    /// faster、slower、no difference、mixed（速いケースも遅いケースもある）、wrong
+    pub word: &'static str,
+}
+
+/// `against` と `others` だけを競わせる。答え合わせも、わざと壊した実装の確認も、`ultra race` と同じように行う
+pub fn duel(mut conf: Conf, against: &str, others: &[String], rounds: usize) -> Vec<Verdict> {
+    let first = conf.entries[0].name.clone();
+    conf.entries.retain(|e| e.name == first || e.broken || e.name == against || others.contains(&e.name));
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let all = Judge { conf, scratch: Scratch::new(), timeout: None, repeat: None, cores };
+    let turn = quiet::wait(false);
+    let Checked { wrong, fixed, mine, .. } = all.check();
+    drop(turn);
+    let entries = &all.conf.entries;
+    if let Some(i) = (0..entries.len()).find(|&i| entries[i].broken && wrong[i].is_empty()) {
+        wrong_setting(&format!("{} is broken on purpose, but slipped through. Add cases before anything else", entries[i].name));
+    }
+    let at = |name: &str| entries.iter().position(|e| e.name == name).unwrap_or_else(|| wrong_setting(&format!("no such entry: {name}")));
+    let rival = at(against);
+    if let Some(i) = [0, rival].into_iter().find(|&i| !wrong[i].is_empty()) {
+        wrong_setting(&format!("{} gives a wrong answer itself: {}", entries[i].name, wrong[i][0]));
+    }
+    let racers: Vec<usize> = (0..entries.len()).filter(|&i| wrong[i].is_empty() && (i == rival || others.contains(&entries[i].name))).collect();
+    let (changed, marks) = if racers.len() > 1 {
+        let _turn = quiet::wait(true);
+        let (_, changed, marks) = race(&all, &racers, rival, rounds, fixed[rival], &mine, &cpu());
+        (changed, marks)
+    } else {
+        (Changed::new(), vec![])
+    };
+    let verdict = |name: &String| {
+        let i = at(name);
+        let bad = wrong[i].first().or_else(|| changed.get(&i)).cloned();
+        let mine: Vec<&Mark> = marks.iter().filter(|mark| mark.0 == i).collect();
+        let gain = if mine.is_empty() { 1.0 } else { (mine.iter().map(|mark| mark.1.ln()).sum::<f64>() / mine.len() as f64).exp() };
+        let any = |word: &str| mine.iter().any(|mark| mark.2 == word);
+        let word = match (bad.is_some(), any("faster"), any("slower")) {
+            (true, ..) => "wrong",
+            (_, true, true) => "mixed",
+            (_, true, _) => "faster",
+            (_, _, true) => "slower",
+            _ => "no difference",
+        };
+        Verdict { name: name.clone(), wrong: bad, gain, word }
+    };
+    others.iter().map(verdict).collect()
+}
+
+/// 答えは見ずに、時間だけを比べる。うまくいった場合の上限を、偽物の実装で測るため
+pub fn ceiling(conf: Conf, against: &str, fake: &str, rounds: usize) -> f64 {
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let all = Judge { conf, scratch: Scratch::new(), timeout: None, repeat: None, cores };
+    let at = |name: &str| all.conf.entries.iter().find(|e| e.name == name).unwrap_or_else(|| wrong_setting(&format!("no such entry: {name}")));
+    let (rival, fake) = (at(against), at(fake));
+    let _turn = quiet::wait(true);
+    let mut all_cases = vec![];
+    for case in all.conf.cases.iter().filter(|case| case.time) {
+        let one = |entry| all.run(entry, case.input.as_deref(), all.timeout, all.way(false)).seconds;
+        one(rival);
+        one(fake);
+        let mut ratios: Vec<f64> = (0..rounds).map(|round| if round % 2 == 0 { let slow = one(rival); slow / one(fake) } else { let quick = one(fake); one(rival) / quick }).collect();
+        all_cases.push(judge(&mut ratios, 1.0).0);
+    }
+    all_cases.into_iter().fold(0.0, f64::max)
 }
 
 /// 性質ごとに、候補とケースの数字を並べる。何も見つけていない性質は、そう知らせる
@@ -519,13 +594,15 @@ fn red_card(all: &Judge, wrong: &[Vec<String>], wants: &[Answer], rounds: usize)
 
 /// 計測中に答えが変わった候補の番号と、その場所
 type Changed = HashMap<usize, String>;
+/// 候補の番号と、1 つのケースでの相手との比と判定
+type Mark = (usize, f64, &'static str);
 
 /// 交互に走らせて、表に出す。記録用の 1 行ずつの JSON と、計測中に答えが変わった候補を返す
-fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Option<f64>, mine: &[Vec<Answer>], cpu: &str) -> (Vec<String>, Changed) {
+fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Option<f64>, mine: &[Vec<Answer>], cpu: &str) -> (Vec<String>, Changed, Vec<Mark>) {
     let entries = &all.conf.entries;
     say!("\nSpeed (median of {rounds} rounds, against {}, {cpu}, {} threads)", entries[rival].name, all.cores);
     let floor = memory::floor() * 1.05;
-    let (mut rows, mut changed) = (vec![], Changed::new());
+    let (mut rows, mut changed, mut marks) = (vec![], Changed::new(), vec![]);
     // キャッシュを使う候補は初回と 2 回目を、スレッドの数を変えられる候補は全コアと 1 スレッドを、分けて測る
     let main = all.way(false);
     let lanes: Vec<(usize, Way)> = racers
@@ -565,6 +642,9 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
             let name = label(lane.0, lane.1);
             let mut ratios: Vec<f64> = theirs.iter().zip(mine).map(|(theirs, mine)| theirs / mine).collect();
             let (gain, verdict) = judge(&mut ratios, all.conf.min_gain);
+            if lane.1 == main {
+                marks.push((lane.0, gain, verdict));
+            }
             let verdict = if *lane == (rival, main) { "(baseline)".into() } else { format!("{gain:5.2}x {verdict}") };
             let small = peak > 0.0 && peak <= floor;
             let size = if peak == 0.0 { "memory n/a".into() } else { format!("{}{:4.0} MB", if small { '≤' } else { ' ' }, peak.max(floor)) };
@@ -582,5 +662,5 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
             say!("    note: about {:.0}% is fixed cost such as startup, which hides differences. Use a larger input", share.min(1.0) * 100.0);
         }
     }
-    (rows, changed)
+    (rows, changed, marks)
 }

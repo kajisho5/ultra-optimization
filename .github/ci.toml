@@ -13,6 +13,7 @@ files = [
   "skills/ultra-optimization/references/modern.md",
   "skills/ultra-optimization/references/index.md",
   "skills/ultra-optimization/references/patterns.md",
+  "skills/ultra-optimization/references/moves.md",
 ]
 
 [[check]]
@@ -27,6 +28,7 @@ files = [
   "skills/ultra-optimization/references/modern.md",
   "skills/ultra-optimization/references/index.md",
   "skills/ultra-optimization/references/patterns.md",
+  "skills/ultra-optimization/references/moves.md",
 ]
 
 [[check]]
@@ -39,6 +41,7 @@ files = [
   "skills/ultra-optimization/references/modern.md",
   "skills/ultra-optimization/references/index.md",
   "skills/ultra-optimization/references/patterns.md",
+  "skills/ultra-optimization/references/moves.md",
 ]
 
 [[check]]
