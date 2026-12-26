@@ -62,4 +62,4 @@ The task is also a poor one for this question: a single idea (compare only neigh
 | `near` | nothing clearly faster. `panic=abort` was caught: the exit code changes |
 | `blur` | 2.10x, with opt-level 3 instead of 2 |
 
-`rustc -O` may already mean opt-level 3, so the gain on `blur` is one over level 2, not over the original build.
+`rustc -O` already means opt-level 3, so this is a gain over level 2 only. Over the original build, the settings brought nothing in any of the three tasks.
