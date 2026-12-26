@@ -58,8 +58,8 @@ fn main() {
         // 混んだ計算機でも見分けられるほど、差が大きい 2 つ
         "long" => thread::sleep(Duration::from_millis(400)),
         "half" => thread::sleep(Duration::from_millis(150)),
-        // 行の数の 2 乗か、行の数だけ待つ
-        "square" => thread::sleep(Duration::from_micros((data.len() / 2).pow(2) as u64)),
+        // 行の数の 2 乗か、行の数だけ待つ。混んだ計算機では数十 ms 余分に待つことがあるので、長めにする
+        "square" => thread::sleep(Duration::from_micros((data.len() / 2).pow(2) as u64 * 4)),
         "linear" => thread::sleep(Duration::from_micros(data.len() as u64 / 2 * 200)),
         // slow より速いが、4096 バイトのときだけ間違える
         "cheats" if data.len() == 4096 => answer.push('!'),
