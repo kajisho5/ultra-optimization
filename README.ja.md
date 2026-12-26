@@ -6,7 +6,7 @@
 </p>
 
 <p align="center"><b>答えを1つも変えずに、プログラムを限界まで速くする。</b><br>
-Claude Code などのコーディングエージェントで使う Agent Skill です。速くしたコードは全部、遅くても正しいコードと競わせ、残すかどうかは判定ツールが決めます。</p>
+Claude Code、Codex、Gemini CLI、Cursor などのコーディングエージェントで使う Agent Skill です。速くしたコードは全部、遅くても正しいコードと競わせ、残すかどうかは判定ツールが決めます。</p>
 
 <p align="center"><a href="README.md">English</a></p>
 
@@ -33,6 +33,8 @@ AI に「速くして」と頼むと、速いコードはすぐ出てきます�
 ```sh
 npx skills add kajisho5/ultra-optimization
 ```
+
+使っているエージェントを選ぶと、それぞれの決まった場所に入ります。Codex CLI・Gemini CLI・opencode では、スキルとして認識されることまで確かめました。実際の高速化に使ったのは、まだ Claude だけです。Codex は標準で通信を止めているので、判定ツールを落とす前に許可を聞かれます。
 
 Claude のアプリでは、[最新のリリース](https://github.com/kajisho5/ultra-optimization/releases/latest)の `ultra-optimization.skill` を、スキルの管理画面から追加します。
 

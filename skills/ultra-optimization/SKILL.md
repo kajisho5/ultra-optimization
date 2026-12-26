@@ -23,7 +23,9 @@ sh <this skill's folder>/install.sh
 
 It prints one line: the command to use wherever this text says `ultra`. Shells may forget variables between calls, so write out the full path, also in the instructions you give to other agents. It uses the right version if it is there, else downloads it from the GitHub release and checks its SHA-256, else builds it with cargo. It needs no admin rights.
 
-If it fails, ask the person whether you may install Rust. If that is not possible either, write a script in a language you have that compares the answers and the ratio of the times, and say in the report that the bundled judge was not used.
+Some agents run commands in a sandbox without network or without write access to the home folder. If that is why it fails, ask for permission to run this one command outside the sandbox. If only the home folder is closed, `XDG_DATA_HOME=<a folder you may write to, not under version control>` in front of the command puts the tool there.
+
+If it still fails, ask the person whether you may install Rust. If that is not possible either, write a script in a language you have that compares the answers and the ratio of the times, and say in the report that the bundled judge was not used.
 
 Take patterns from the library at three points. Read only the 1 to 3 that seem to fit, with `ultra lookup --full <number>`, and use only those you can rewrite as "what to change, and what to measure". `references/modern.md` and `references/classics.md` hold about 240,000 characters, so do not open them.
 

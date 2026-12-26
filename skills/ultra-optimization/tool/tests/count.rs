@@ -162,3 +162,26 @@ fn a_count_inside_a_count() {
     let (done, report) = count(&at, &["--", ultra, "count", "--", "rustc", "--crate-type", "lib", "--emit=metadata", "-o", "m.rmeta", "a.rs"]);
     assert!(done.status.success() && report.contains("1 compilation,") && at.join("m.rmeta").is_file(), "{report}");
 }
+
+/// 写しを別のフォルダで作っただけなら、引数に自分の場所が入っていても同じ仕事。よその場所を指すなら別の仕事
+#[test]
+fn copies_in_other_folders() {
+    let at = folder("count-copies");
+    for copy in ["copy1", "copy10", "copy2", "copy3"] {
+        write(&at, &format!("{copy}/a.rs"), "pub fn a() {}");
+    }
+    write(&at, "main.rs", r#"
+fn main() {
+    let at = std::env::current_dir().unwrap();
+    // copy3 だけは、自分ではなく copy10 の場所を指す
+    for (copy, names) in [("copy1", "copy1"), ("copy10", "copy10"), ("copy2", "copy2"), ("copy3", "copy10")] {
+        let map = format!("--remap-path-prefix={}=.", at.join(names).display());
+        let done = std::process::Command::new("rustc").args(["--crate-name", "a", "--crate-type", "lib", "--emit=metadata", "-o", "a.rmeta", &map, "a.rs"]).current_dir(at.join(copy)).status();
+        assert!(done.unwrap().success());
+    }
+}"#);
+    let run = at.join(format!("run{}", std::env::consts::EXE_SUFFIX));
+    assert!(Command::new("rustc").arg("-o").arg(&run).arg(at.join("main.rs")).status().unwrap().success());
+    let (done, report) = count(&at, &["--", run.to_str().unwrap()]);
+    assert!(done.status.success() && report.contains("4 compilations") && report.contains("  3 runs") && report.contains("in 2 repeats"), "{report}");
+}

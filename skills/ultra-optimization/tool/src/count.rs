@@ -25,7 +25,8 @@ Runs the command as usual. Nothing in the project changes, and its output and ex
 to standard error. Counted: rustc, rustdoc, cc, c++, gcc, g++, clang, clang++, clang-cl, cl, swiftc, javac, tsc.
 
 Two calls are the same work if everything but the place of the output is equal: the program, the arguments and the
-content of the input files (for Rust, of every .rs file beside or below the crate root). Included C headers are not
+content of the input files (for Rust, of every .rs file beside or below the crate root). The path of the
+working folder does not count, so building the same copy in two folders is a repeat. Included C headers are not
 compared. What is listed is a candidate, not proof of waste: after you remove a repeat, check that the answers are
 still the same.
 
@@ -166,6 +167,23 @@ pub fn stand_in() -> Option<i32> {
     }
     Some(code(status))
 }
+/// 作業フォルダの場所を `.` に置き換える。写しを別のフォルダで作っただけなら、同じ仕事と数えるため
+/// （`--remap-path-prefix=/a/copy1=.` と `/a/copy2=.` など）。`/a/copy1` で `/a/copy10` は置き換えない
+fn without_here(arg: &str, here: &str) -> String {
+    if Path::new(here).parent().is_none() {
+        return arg.into();
+    }
+    let mut made = String::new();
+    let mut rest = arg;
+    while let Some(at) = rest.find(here) {
+        let (before, after) = (&rest[..at], &rest[at + here.len()..]);
+        made += before;
+        let ends = after.chars().next().is_none_or(|c| matches!(c, '/' | '\\' | '=' | ':' | ';' | ',' | ' ' | '"' | '\''));
+        made += if ends { "." } else { here };
+        rest = after;
+    }
+    made + rest
+}
 
 /// 値を次の引数で受ける、出力先の指定。値ごと除く
 const OUTPUT: [&str; 6] = ["--out-dir", "-o", "-MF", "-MT", "-MQ", "-d"];
@@ -176,6 +194,7 @@ const CODEGEN: [&str; 3] = ["incremental=", "metadata=", "extra-filename="];
 
 /// `(仕事のハッシュ, 一覧に出す名前)`。入力のファイルが 1 つもなければ、バージョンを聞いただけなどなので数えない
 fn work(name: &OsStr, real: &Path, args: &[OsString]) -> Option<(String, String)> {
+    let here = env::current_dir().ok()?.to_string_lossy().into_owned();
     let mut parts = vec![format!("{}", real.display())];
     let (mut first, mut krate) = (None, None);
     let mut rest = args.iter().map(|a| a.to_string_lossy());
@@ -190,7 +209,7 @@ fn work(name: &OsStr, real: &Path, args: &[OsString]) -> Option<(String, String)
         if arg == "-C" {
             let value = rest.next().unwrap_or_default();
             if !CODEGEN.iter().any(|start| value.starts_with(start)) {
-                parts.push(format!("-C {value}"));
+                parts.push(format!("-C {}", without_here(&value, &here)));
             }
             continue;
         }
@@ -215,7 +234,7 @@ fn work(name: &OsStr, real: &Path, args: &[OsString]) -> Option<(String, String)
         } else if !place.is_empty() && Path::new(place).is_dir() {
             parts.push(format!("{head}folder"));
         } else {
-            parts.push(arg.into_owned());
+            parts.push(without_here(&arg, &here));
         }
     }
     let first = first?;

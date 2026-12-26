@@ -71,7 +71,7 @@ Several ultra processes on one machine check answers side by side, but take turn
 Without {out}, standard output is the answer. The exit code is part of the answer too.
 Paths are relative to the folder that holds race.toml.
 
-The red card names no entry, case or file, and is not sent anywhere.
+The red card needs a gain of at least 10 ms that is larger than the wobble of the reference. It names no entry, case or file, and is not sent anywhere.
 
 Exit codes: 0 all correct / 1 a candidate was wrong, or the judge is too lenient / 2 bad settings"#;
 
@@ -472,7 +472,8 @@ fn laws(conf: &Conf, marks: &[Vec<Vec<Option<f64>>>], caught: &[bool]) {
 /// 参照実装より速いのに答えを間違えた候補があれば、いちばん速いものの絵を書く。
 ///
 /// 速さは、参照実装と同じ終わり方をしたケースだけで測る。途中で落ちたものは、速くても数えない。
-/// 比べるケースは、参照実装がいちばん長くかかったもの
+/// 比べるケースは、参照実装がいちばん長くかかったもの。縮んだ時間が、参照実装そのもののばらつきより小さければ、
+/// 偶然かもしれないので書かない。10 ミリ秒も縮まないときも同じ（起動だけの短い処理は、混んだ機械で何倍にも揺れる）
 fn red_card(all: &Judge, wrong: &[Vec<String>], wants: &[Answer], rounds: usize) {
     let (entries, cases) = (&all.conf.entries, &all.conf.cases);
     let _turn = quiet::wait(true);
@@ -485,17 +486,20 @@ fn red_card(all: &Judge, wrong: &[Vec<String>], wants: &[Answer], rounds: usize)
             if one(entry).answer.code() != want.code() {
                 continue;
             }
-            let (mut theirs, mut ratios) = (vec![], vec![]);
+            let (mut theirs, mut ours, mut ratios) = (vec![], vec![], vec![]);
             for round in 0..rounds {
                 // 先に走るほうを、交互に替える
                 let (reference, got) = if round % 2 == 0 { (one(&entries[0]), one(entry)) } else { let got = one(entry); (one(&entries[0]), got) };
                 theirs.push(reference.seconds);
+                ours.push(got.seconds);
                 ratios.push(reference.seconds / got.seconds);
             }
             let (gain, verdict) = judge(&mut ratios, all.conf.min_gain);
             let long = median(&theirs);
+            let (least, most) = theirs.iter().fold((f64::MAX, 0.0_f64), |(a, b), &t| (a.min(t), b.max(t)));
+            let clear = verdict == "faster" && long - median(&ours) > (most - least).max(0.01);
             if longest.is_none_or(|(old, _)| long > old) {
-                longest = Some((long, if verdict == "faster" { gain } else { 0.0 }));
+                longest = Some((long, if clear { gain } else { 0.0 }));
             }
         }
         if let Some((_, gain)) = longest.filter(|(_, gain)| *gain >= 1.1 && failed > 0)
