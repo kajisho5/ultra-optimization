@@ -30,3 +30,36 @@ One run per cell cannot tell skill from luck. Whatever comes out is published he
 The first run of C on `near` was the fastest of the three (151x, against 112x for A and 95x for B), but it had not followed the skill: it never called `ultra sweep` or `ultra next`, and picked its changes itself. So it says nothing about the question, and it does not count as C.
 
 Text alone did not keep the agent from choosing. The tool was changed: `ultra next` first asks for 18 facts and rules out in one go what cannot apply, `ultra race` names the next change every time, and the skill states the order of work at the top. All runs of C are made with that version. A run of C without a `race.moves` file is void and repeated once. If that one has none either, the result is "the skill is not followed", and there is no release before that is solved.
+
+## Results so far (stopped on 26 December 2026, after `near`)
+
+Four agent runs, about 711,000 tokens together. `near`, inputs the agents had not seen, times the original (big1001 / big1002). All answers were right in all 13 cases.
+
+| Way | Speed | Tokens | |
+|---|--:|--:|---|
+| A, no skill | 128x / 130x | 173,000 | uses both cores |
+| B, 0.4.0 | 117x / 115x | 172,000 | |
+| C, 0.5.0 | 114x / 105x | 176,000 | 2 changes raced, 17 ruled out, 24 never looked at |
+| void: C with the first text, method not followed | 189x / 182x | 190,000 | uses both cores |
+
+One run per way, on a machine whose original time varied by up to a third. **On this task, there is no sign that the skill helps**, neither 0.4.0 nor 0.5.0.
+
+What went wrong with C, beyond the speed:
+
+- The agent wrote its fast version first and booked it under the first change it was handed, "a well-known fast library". The tool cannot tell whether a candidate is the change it asked for.
+- It answered the facts about its own fast version instead of the original. "Does a run take longer than 1 ms?" got "no, about 7 ms", which ruled out threads, the very thing that made A faster.
+- It stopped with 24 changes left, although the text says not to.
+
+So telling an agent not to choose does not work, and neither does a tool it can walk around. The six other runs were not made, because they would have measured the same thing again.
+
+The task is also a poor one for this question: a single idea (compare only neighbouring cells) brings nearly all of the gain, and every agent found it.
+
+**Settings, without an agent** (`ultra sweep`, no tokens; opt-level, target-cpu, codegen-units and panic, starting from opt-level 2):
+
+| Task | Result |
+|---|---|
+| `log` | nothing clearly faster |
+| `near` | nothing clearly faster. `panic=abort` was caught: the exit code changes |
+| `blur` | 2.10x, with opt-level 3 instead of 2 |
+
+`rustc -O` may already mean opt-level 3, so the gain on `blur` is one over level 2, not over the original build.

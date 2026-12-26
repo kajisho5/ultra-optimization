@@ -29,7 +29,8 @@ file that runs from anywhere. Without build, only cmd changes. For steps such as
 Six knobs with three values are 729 combinations, but 12 races one at a time. What only helps in combination can be
 missed. At the end, every changed knob is put back once, and stays back if that is not slower.
 
-A value that changes an answer, or does not build, is out. The last build is made with the winning values.
+A value that changes an answer, or does not build, is out. At the end, the winning values race the first ones directly, and
+the last build is made with whichever won.
 
 Exit codes: 0 done / 2 bad settings"#;
 
@@ -156,14 +157,16 @@ pub fn main(mut args: Vec<String>) -> u8 {
             }
         }
     }
+    // 1 つずつの勝ちが偶然だったこともある。始めの設定と直接競わせて、勝たなければ始めの設定に戻す
     let gain = if best.name == first.name { None } else { duel(sweep.with(&[&first, &best]), &first.name, std::slice::from_ref(&best.name), rounds).pop() };
-    if let Err(e) = sweep.build(&chosen) {
-        misuse(&format!("the last build with the winning values failed: {e}"));
+    let gain = gain.filter(|verdict| verdict.word == "faster");
+    if let Err(e) = sweep.build(if gain.is_some() { &chosen } else { &start }) {
+        misuse(&format!("the last build failed: {e}"));
     }
     say!("\n{} tried.", many(tried, "setting"));
     match gain {
-        Some(verdict) => say!("Use {} ({:.2}x, {})", best.name, verdict.gain, verdict.word),
-        None => say!("Keep {}: nothing was clearly faster", best.name),
+        Some(verdict) => say!("Use {} ({:.2}x, faster)", best.name, verdict.gain),
+        None => say!("Keep {}: nothing was clearly faster", first.name),
     }
     0
 }
