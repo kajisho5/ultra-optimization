@@ -59,7 +59,7 @@ With this skill, the agent builds the check before it touches the code:
 npx skills add kajisho5/ultra-optimization
 ```
 
-It asks which agents you use and puts the skill where they look for it: Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, opencode and others. To copy the folder yourself:
+It asks which agents you use and puts the skill where they look for it: Claude Code, Codex, Gemini CLI, Antigravity, Cursor, GitHub Copilot, opencode and others. Muse Code is not in its list, but reads the shared folder: add `-g -a universal`. To copy the folder yourself:
 
 ```sh
 git clone https://github.com/kajisho5/ultra-optimization
@@ -211,7 +211,7 @@ ultra count -- cargo test
 
 That is from the tests of [VOLUND](https://github.com/kajisho5/volund), a framework for audio plugins. Each test built the same framework again in a folder of its own. After the tests shared that build, it ran 4 times, and 174 tests took 316 s instead of 638 s (2 cores, with other work on the machine).
 
-It changes nothing in your project, and the output and the exit code of the command stay the same. It sees the compilers that are found through `PATH`, such as `rustc`, `cc`, `clang`, `swiftc` and `tsc`; `--tool` adds others.
+It changes nothing in your project, and the output and the exit code of the command stay the same. It sees the compilers that are found through `PATH`, such as `rustc`, `cc`, `clang`, `swiftc` and `tsc`; `--tool` adds others. The time it adds was too small to see: the 174 tests took 268 s with it, and 248 s and 273 s without.
 
 ## The library
 
@@ -248,7 +248,7 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 
 ## Requirements
 
-- A coding agent that can run commands. Real work has been done with Claude only. Codex CLI 0.180, Gemini CLI 0.74 and opencode 1.19 were checked to find the skill, but no task was run with them. Codex keeps commands off the network by default, so it asks you before it downloads the tool.
+- A coding agent that can run commands. Real work has been done with Claude only. Codex CLI 0.180, Gemini CLI 0.74 and opencode 1.19 were checked to find the skill, but no task was run with them. Google Antigravity ([documentation](https://antigravity.google/docs/skills)) and Meta's Muse Code are said to read the same folder; that was not tried. Codex keeps commands off the network by default, so it asks you before it downloads the tool.
 - Linux, macOS or Windows, on x64 or ARM. On Windows, the installer needs the `sh` that comes with Git.
 - Anywhere else, Rust 1.89 or later, to build the tool. It is written in Rust, with no dependencies.
 
