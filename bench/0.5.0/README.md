@@ -63,3 +63,15 @@ The task is also a poor one for this question: a single idea (compare only neigh
 | `blur` | 2.10x, with opt-level 3 instead of 2 |
 
 `rustc -O` already means opt-level 3, so this is a gain over level 2 only. Over the original build, the settings brought nothing in any of the three tasks.
+
+## One agent per change (trial, 26 December 2026)
+
+A fresh agent got the code of `near`, one change, and no list. The tool chose the change and judged the result. The facts were answered by the main session, about the original. Three changes, in the tool's order:
+
+| Change | What came back | Tokens |
+|---|---|--:|
+| a well-known fast library | not applicable: only the standard library is allowed | 123,738 |
+| allocate once and reuse | only that change; no clear difference in speed | 127,731 |
+| borrow instead of copying | a neighbouring change (no temporary string); see `near/results/one/` for the race | not reported |
+
+No agent chose for itself: each named the faster ideas it saw (a grid, no square root) and left them alone. But an agent costs about 125,000 tokens here even with a single tool call, so nearly all of it is what an agent loads before it starts. The 29 changes left would take about 3.6 million tokens on this one task. That is too much for a method meant to save tokens.
