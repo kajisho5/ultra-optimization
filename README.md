@@ -219,21 +219,23 @@ An agent that may choose tries the few ideas it likes. What it passed over leave
 
 **Settings, without an agent.** [`ultra sweep`](skills/ultra-optimization/tool/src/sweep.rs) builds and races every value of every setting by itself, one setting at a time, and keeps what wins: compiler flags, buffer sizes, thresholds, the number of threads. It costs no tokens.
 
-**Changes to the code, one at a time.** [`ultra next`](skills/ultra-optimization/tool/src/next.rs) first asks for 18 facts about the program, each "no" with a reason, and rules out what cannot apply. Then it hands out the rest of 43 changes one at a time, likely ones first, and does not show the list. The agent writes it, and the judge decides.
+**Changes to the code, a round at a time.** [`ultra next`](skills/ultra-optimization/tool/src/next.rs) measures the reference and asks for a few facts about it, each "no" with a reason. That rules out what cannot apply. Then it hands out six of 44 changes, those that cut the amount of work first, and does not show the rest. Each gets a folder with a copy of the best so far. The agent writes all six, and the race decides which one the next round builds on.
 
 ```sh
-ultra sweep race.toml                   # settings, no agent needed
-ultra next race.toml                    # what to do now: the facts, then the change to try
-ultra next race.toml --tried v3         # race it, record it, show the next one
-ultra next race.toml --none proof.txt   # it does not apply, and here is the proof
-ultra next race.toml --report           # what won, what lost, what was ruled out and why
+ultra sweep race.toml                    # settings, no agent needed
+ultra next race.toml                     # measure the reference, and ask for the facts
+ultra next race.toml --facts facts.txt   # hand out the first round
+ultra next race.toml --judge             # build and race all six, hand out the next round
+ultra next race.toml --report            # what won, what lost, what was not tried
 ```
 
-- **No skipping on a hunch.** A change is ruled out by a measurement that shows it does not apply, or by a race against a fake of its best case.
-- **Another chance.** A change that made no difference comes up once more after something else has won, because the rest then has a larger share.
+- **Tested parts instead of new code.** Finding close points, spreading work over all cores, and reading and writing numbers come as [three small Rust files](skills/ultra-optimization/parts), without `unsafe` or dependencies. The agent only connects them.
+- **Nothing left out quietly.** A folder without a change, or without a reason why it does not apply, stops the round.
+- **Another chance.** What was faster but not the fastest comes up again on top of the winner.
+- **An end.** A round that brings nothing is the last one, and the report names what was not tried. `--all` goes on to the last change, and costs far more tokens.
 - **It learns, on your computer only.** What won before moves forward. The record holds the name of the change and the result, nothing about your code, and is not sent anywhere.
 
-The 43 changes are drawn from 149 of the 664 entries in the library: incident reports, papers, RFCs, design patterns, new languages, and classics from algorithms, mathematics, puzzles and Japanese crafts. The other 515 cannot be tried as one change to the code, because they are about judging, failures, security or ways of working. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) searches all of them, in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
+The changes are drawn from 149 of the 664 entries in the library: incident reports, papers, RFCs, design patterns, new languages, and classics from algorithms, mathematics, puzzles and Japanese crafts. The other 515 cannot be tried as one change to the code, because they are about judging, failures, security or ways of working. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) searches all of them, in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
 
 ## Results
 

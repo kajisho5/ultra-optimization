@@ -26,7 +26,8 @@ Usage:
   --repeat N (how many times to run each case while checking answers)
 
 race.toml:
-  # [[knob]] and build are for ultra sweep (see ultra sweep --help). Here, every knob has its first value
+  # [[knob]] and build are for ultra sweep, source and {dir} for ultra next (see their --help). Here, every knob has its
+  # first value, and {dir} is this folder
   rounds = 11            # rounds of timing (default 11)
   min_gain = 1.03        # anything smaller is "no difference" (default 1.03)
 
@@ -512,22 +513,34 @@ pub fn duel(mut conf: Conf, against: &str, others: &[String], rounds: usize) -> 
     others.iter().map(verdict).collect()
 }
 
-/// 答えは見ずに、時間だけを比べる。うまくいった場合の上限を、偽物の実装で測るため
-pub fn ceiling(conf: Conf, against: &str, fake: &str, rounds: usize) -> f64 {
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let all = Judge { conf, scratch: Scratch::new(), timeout: None, repeat: None, cores };
-    let at = |name: &str| all.conf.entries.iter().find(|e| e.name == name).unwrap_or_else(|| wrong_setting(&format!("no such entry: {name}")));
-    let (rival, fake) = (at(against), at(fake));
+/// 参照実装そのものを測った結果
+pub struct Probe {
+    /// いちばん長くかかるケースの、経過時間と CPU 時間（秒）
+    pub seconds: f64,
+    pub cpu: Option<f64>,
+    /// 入力の行数を 2 倍にしたとき、時間が何倍になるか。入力が文字でないときや、短すぎるときは None
+    pub growth: Option<f64>,
+}
+
+/// AI に答えさせず、参照実装を走らせて測る
+pub fn probe(conf: Conf) -> Probe {
+    let all = Judge { conf, scratch: Scratch::new(), timeout: None, repeat: None, cores: 1 };
+    let entry = &all.conf.entries[0];
     let _turn = quiet::wait(true);
-    let mut all_cases = vec![];
-    for case in all.conf.cases.iter().filter(|case| case.time) {
-        let one = |entry| all.run(entry, case.input.as_deref(), all.timeout, all.way(false)).seconds;
-        one(rival);
-        one(fake);
-        let mut ratios: Vec<f64> = (0..rounds).map(|round| if round % 2 == 0 { let slow = one(rival); slow / one(fake) } else { let quick = one(fake); one(rival) / quick }).collect();
-        all_cases.push(judge(&mut ratios, 1.0).0);
-    }
-    all_cases.into_iter().fold(0.0, f64::max)
+    let least = |input: Option<&Path>| (0..3).map(|_| all.run(entry, input, None, all.way(false))).min_by(|a, b| a.seconds.total_cmp(&b.seconds)).expect("3 回走らせた");
+    let timed = all.conf.cases.iter().filter(|case| case.time).map(|case| (case, least(case.input.as_deref())));
+    let Some((case, long)) = timed.max_by(|a, b| a.1.seconds.total_cmp(&b.1.seconds)) else { wrong_setting("no [[case]] is timed") };
+    let half = || {
+        let input = case.input.as_deref().filter(|_| long.seconds > 0.02)?;
+        let text = fs::read_to_string(input).ok()?;
+        let lines = text.lines().count();
+        let half: String = text.split_inclusive('\n').take(lines / 2).collect();
+        let path = all.scratch.at(&format!("half{}", input.extension().map_or(String::new(), |e| format!(".{}", e.to_string_lossy()))));
+        fs::write(&path, half).ok().filter(|()| lines >= 200)?;
+        let short = least(Some(&path));
+        (short.answer.code() == long.answer.code()).then_some(long.seconds / short.seconds)
+    };
+    Probe { seconds: long.seconds, cpu: long.cpu, growth: half() }
 }
 
 /// 性質ごとに、候補とケースの数字を並べる。何も見つけていない性質は、そう知らせる

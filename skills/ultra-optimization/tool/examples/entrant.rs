@@ -1,6 +1,6 @@
 //! 試験で競わせる小さな候補。どれも「入力に、0〜255 のバイトがそれぞれ何回出るか」を書き出す
 //!
-//! 使い方: entrant 種類 入力 出力 [キャッシュのフォルダか、スレッドの数]
+//! 使い方: entrant 種類か@ファイル 入力 出力 [キャッシュのフォルダか、スレッドの数]
 //!
 //! `law-` で始まる種類は、答えが守るべき性質を調べる側。`entrant law-total 入力 答え`、`entrant law-error 参照実装の答え 答え`
 
@@ -28,7 +28,14 @@ fn sum(data: &[u8]) -> String {
 }
 
 fn main() {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let mut args: Vec<String> = env::args().skip(1).collect();
+    // @ファイル は、種類をファイルの 1 行目から読む。build は、それがビルドできるかを調べるふり
+    if args[0] == "build" {
+        return assert!(!fs::read_to_string(&args[1]).unwrap().contains("no build"), "error: does not compile");
+    }
+    if let Some(file) = args[0].strip_prefix('@') {
+        args[0] = fs::read_to_string(file).unwrap().lines().next().unwrap().into();
+    }
     let (kind, input, out) = (args[0].as_str(), Path::new(&args[1]), &args[2]);
     let data = fs::read(input).unwrap();
     if let Some(law) = kind.strip_prefix("law-") {
@@ -48,6 +55,9 @@ fn main() {
     match kind {
         "right" => {}
         "slow" => thread::sleep(Duration::from_millis(60)),
+        // 行の数の 2 乗か、行の数だけ待つ
+        "square" => thread::sleep(Duration::from_micros((data.len() / 2).pow(2) as u64)),
+        "linear" => thread::sleep(Duration::from_micros(data.len() as u64 / 2 * 200)),
         // slow より速いが、4096 バイトのときだけ間違える
         "cheats" if data.len() == 4096 => answer.push('!'),
         "cheats" => {}

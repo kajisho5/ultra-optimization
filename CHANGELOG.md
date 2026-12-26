@@ -2,11 +2,12 @@
 
 ## 0.5.0
 
-- **The tool decides what to try.** Before, the agent picked one to three ideas from the library. Now `ultra next` hands out 43 changes one at a time, likely ones first, and a change can only be skipped with proof.
+- **The tool decides what to try.** Before, the agent picked one to three ideas from the library. Now `ultra next` measures the reference and hands out 44 changes, six at a time, those that cut the amount of work first. The agent writes each in a folder of its own, and the race decides.
+- **Three tested parts.** Finding close points, spreading work over all cores, and reading and writing numbers come as Rust files to connect, without `unsafe` or dependencies.
 - **Settings without an agent.** `ultra sweep` builds and races every value of every `[[knob]]` in `race.toml` by itself, and keeps what wins.
-- **All 664 sources sorted.** 149 of them can be tried as a change to the code and are behind the 43. The other 515 are about judging, failures, security and ways of working.
+- **All 664 sources sorted.** 149 of them can be tried as a change to the code and are behind those changes. The other 515 are about judging, failures, security and ways of working.
 - **Four entries moved.** The ideas from zerolang, Koka, Halide and Futhark stood under "when to stop" in 0.4.0.
-- **A comparison.** Three tasks without the skill, with 0.4.0 and with 0.5.0. The plan was fixed before the first run. See `bench/0.5.0`.
+- **A comparison** with agents that do not use the skill, the failed first design included. The plan was fixed before each run. See `bench/0.5.0`.
 
 `race.toml` and `ci.toml` files from before work unchanged.
 

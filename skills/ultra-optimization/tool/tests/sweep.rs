@@ -60,64 +60,112 @@ fn sweep() {
     assert!(code == 2 && out.contains("two or more"), "{out}");
 }
 
-/// 結果は競走で決まり、証拠なしでは飛ばせない
+/// 事実を聞き、まとめて渡し、書き忘れを断り、結果は競走で決める
 #[test]
 fn next() {
     let at = folder("next");
     let entrant = Path::new(env!("CARGO_BIN_EXE_ultra")).with_file_name("examples").join(format!("entrant{}", std::env::consts::EXE_SUFFIX));
+    let entrant = entrant.display();
     fs::write(at.join("4096.bin"), [7; 4096]).unwrap();
-    let mut conf = String::from("rounds = 4\n");
-    for (name, kind) in [("slow", "slow"), ("same", "slow"), ("cheats", "cheats"), ("right", "right"), ("fake", "broken"), ("fake-slow", "broken-slow")] {
-        conf += &format!("[[entry]]\nname = \"{name}\"\ncmd = ['{}', '{kind}', '{{in}}', '{{out}}']\nbroken = {}\n", entrant.display(), name.starts_with("fake"));
-    }
-    fs::write(at.join("race.toml"), conf + "[[case]]\nname = \"a\"\nin = \"a.bin\"\n[[case]]\nname = \"4096\"\nin = \"4096.bin\"\ntime = false\n").unwrap();
+    fs::create_dir(at.join("src")).unwrap();
+    fs::write(at.join("src/main.rs"), "slow\n").unwrap();
+    let top = format!("rounds = 4\nsource = ['src']\nbuild = ['{entrant}', 'build', '{{dir}}/src/main.rs']\n[[entry]]\nname = 'it'\ncmd = ['{entrant}', '@{{dir}}/src/main.rs', '{{in}}', '{{out}}']\n");
+    let broken = format!("[[entry]]\nname = 'fake'\ncmd = ['{entrant}', 'broken', '{{in}}', '{{out}}']\nbroken = true\n");
+    let cases = "[[case]]\nname = \"a\"\nin = \"a.bin\"\n[[case]]\nname = \"4096\"\nin = \"4096.bin\"\ntime = false\n";
+    let conf = |more: &str| fs::write(at.join("race.toml"), format!("{top}{more}{broken}{cases}")).unwrap();
     let next = |more: &[&str]| ultra(&at, &[&["next", "race.toml"], more].concat());
 
-    // 始めに事実を聞く。根拠のない no は断り、no が必要とする手は、まとめて外れる
-    let (code, asked) = next(&["--tried", "same"]);
-    assert!(code == 1 && asked.contains("First the facts") && asked.contains("  sorts: "), "{asked}");
-    let names: Vec<&str> = asked.lines().filter_map(|l| l.strip_prefix("  ")?.split_once(": ").map(|(name, _)| name)).filter(|n| !n.starts_with('<')).collect();
-    let answer = |no: &str| fs::write(at.join("facts.txt"), names.iter().map(|n| if *n == "sorts" { format!("{n}: {no}\n") } else { format!("{n}: yes\n") }).collect::<String>()).unwrap();
+    // 先に候補を作ってあれば断る
+    conf(&format!("[[entry]]\nname = 'mine'\ncmd = ['{entrant}', 'right', '{{in}}', '{{out}}']\n"));
+    let (code, out) = next(&[]);
+    assert!(code == 1 && out.contains("candidates already (mine)"), "{out}");
+    conf("");
+    assert_eq!(next(&["--facts", "facts.txt"]).0, 1);
+
+    // 測れることは聞かない。待ってばかりのプログラムだと分かる
+    let (code, asked) = next(&["--judge"]);
+    assert!(code == 0 && asked.contains("  long: ") && asked.contains("  sorts: Is anything"), "{asked}");
+    if cfg!(all(target_pointer_width = "64", any(target_os = "linux", target_vendor = "apple"))) {
+        assert!(asked.contains("  waits: yes, "), "{asked}");
+    }
+    let names: Vec<&str> = asked.lines().filter(|l| l.ends_with('?')).filter_map(|l| l.trim().split_once(": ")).map(|(name, _)| name).collect();
+    let answer = |no: &str| fs::write(at.join("facts.txt"), names.iter().map(|n| format!("{n}: {}\n", if *n == "text" { "yes" } else { no })).collect::<String>()).unwrap();
     answer("no");
     let (code, out) = next(&["--facts", "facts.txt"]);
-    assert!(code == 1 && out.contains("Refused") && out.contains("sorts") && !out.contains("waits"), "{out}");
-    answer("no, the input is never reordered");
-    let (code, out) = next(&["--facts", "facts.txt"]);
-    assert!(code == 0 && out.contains("2 changes ruled out") && out.contains("(41 left"), "{out}");
+    assert!(code == 1 && out.contains("Refused") && out.contains("sorts") && !out.contains("  long: "), "{out}");
+    answer("no, main.rs shows it");
+    let (code, first) = next(&["--facts", "facts.txt"]);
+    assert!(code == 0 && first.contains("Round 1, 6 changes") && first == next(&[]).1, "{first}");
+    let folders: Vec<&str> = first.lines().filter_map(|l| l.strip_prefix("moves/")).map(|l| l.split_once(": ").unwrap().0).collect();
+    assert!(folders.len() == 6 && at.join("moves/1-numbers/src/numbers.rs").is_file() && !at.join("moves/1-library/src/numbers.rs").exists(), "{first}");
 
-    let (code, first) = next(&[]);
-    assert!(code == 0 && first.contains("(41 left, best so far: slow)") && first == next(&[]).1, "{first}");
-    // 空の証拠、使い回した証拠は断る
-    fs::write(at.join("empty.txt"), " \n").unwrap();
-    let (code, out) = next(&["--none", "empty.txt"]);
-    assert!(code == 1 && out.contains("Refused") && next(&[]).1 == first, "{out}");
-    fs::write(at.join("proof.txt"), "searched a, b and c: none fits").unwrap();
-    let (code, second) = next(&["--none", "proof.txt"]);
-    assert!(code == 0 && second.contains(": none") && second.contains("(40 left"), "{second}");
-    let (code, out) = next(&["--none", "proof.txt"]);
-    assert!(code == 1 && out.contains("the same file already ruled out"), "{out}");
+    // 書いていないもの、理由のないもの、同じコードは断る
+    let write = |folder: &str, file: &str, text: &str| fs::write(at.join("moves").join(folder).join(file), text).unwrap();
+    let (code, out) = next(&["--judge"]);
+    assert!(code == 1 && out.matches("nothing has changed yet").count() == 6, "{out}");
+    let rest: Vec<&str> = folders.iter().copied().filter(|f| *f != "1-numbers").collect();
+    write("1-numbers", "src/main.rs", "right\nnumbers");
+    write(rest[0], "src/main.rs", "big\nfaster too");
+    write(rest[1], "src/main.rs", "cheats\n");
+    write(rest[2], "src/main.rs", "no build\n");
+    write(rest[3], "src/main.rs", "cheats\n");
+    write(rest[4], "none.txt", "no");
+    let (code, out) = next(&["--judge"]);
+    assert!(code == 1 && out.contains("the same code as in") && out.contains("none.txt has to say why"), "{out}");
+    write(rest[3], "src/main.rs", "slow\nanother way to be slow");
+    write(rest[4], "none.txt", "the program searches nothing, see main.rs");
+    let (code, out) = next(&["--judge"]);
+    assert!(code == 0 && out.contains("the best now") && out.contains("wrong, does not build") && out.contains("wrong, 4096: wrong answer") && out.contains("does not apply") && out.contains(": no difference"), "{out}");
+    let fast = |out: &str| out.lines().find_map(|l| l.trim().split_once(": ").filter(|(_, more)| more.contains("the best now"))).map(|(name, _)| name.to_string()).unwrap();
+    let top = fast(&out);
+    assert!(["moves/1-numbers".to_string(), format!("moves/{}", rest[0])].contains(&top) && out.contains("faster too") && out.contains(&format!("so far ({top})")), "{out}");
+    // 速かったものと、間違えたものが先に戻ってくる。1 位の写しから始まり、使った部品も引き継ぐ
+    let second: Vec<&str> = out.lines().filter_map(|l| l.strip_prefix("moves/2-")).map(|l| l.split_once(": ").unwrap().0).collect();
+    assert!(second.len() == 6 && out.matches("  before: ").count() == 3 && second.iter().take(3).all(|id| folders.contains(&&*format!("1-{id}"))), "{out}");
+    assert_eq!(fs::read(at.join("moves").join(format!("2-{}", second[5])).join("src/main.rs")).unwrap(), fs::read(at.join(&top).join("src/main.rs")).unwrap());
 
-    // うまくいっても効かないなら、飛ばせる。効きうるなら、飛ばせない
-    let (code, out) = next(&["--ceiling", "fake"]);
-    assert!(code == 0 && out.contains("That is worth trying") && out.contains("(40 left"), "{out}");
-    let (code, out) = next(&["--ceiling", "fake-slow"]);
-    assert!(code == 0 && out.contains(": capped") && out.contains("(39 left"), "{out}");
-    let (code, out) = next(&["--ceiling", "right"]);
-    assert!(code == 2 && out.contains("broken = true"), "{out}");
-
-    // 差なしは閉じる。間違いは 1 回だけ直せる。勝てば 1 位が替わり、差なしだった手がもう一度出る
-    let (code, out) = next(&["--tried", "same"]);
-    assert!(code == 0 && out.contains(": no difference") && out.contains("(38 left, best so far: slow)"), "{out}");
-    let (code, out) = next(&["--tried", "cheats"]);
-    assert!(code == 1 && out.contains(": wrong (") && out.contains("(38 left"), "{out}");
-    let (code, out) = next(&["--tried", "right"]);
-    assert!(code == 0 && out.contains("right is the best now") && out.contains("(38 left, best so far: right)"), "{out}");
-    let (code, out) = next(&["--tried", "right"]);
-    assert!(code == 2 && out.contains("an entry of its own"), "{out}");
-
+    // 当てはまらないと書くだけでは終わらない
+    for id in &second {
+        write(&format!("2-{id}"), "none.txt", "it brings nothing on top of this one");
+    }
+    let (code, out) = next(&["--judge"]);
+    assert!(code == 0 && out.contains("Round 3, 6 changes"), "{out}");
+    // 競わせても勝ちのないまとまりで終わる。ただし、間違えたものは直してから。--all なら続ける
+    let third: Vec<&str> = out.lines().filter_map(|l| l.strip_prefix("moves/3-")).map(|l| l.split_once(": ").unwrap().0).collect();
+    for (i, id) in third.iter().enumerate() {
+        write(&format!("3-{id}"), "src/main.rs", &if i == 0 { "no build".into() } else { format!("slow\n{id}") });
+    }
+    let (code, out) = next(&["--judge"]);
+    assert!(code == 0 && out.contains(": slower") && out.contains("Round 4, 1 change.") && out.contains(&format!("moves/4-{}: ", third[0])), "{out}");
+    write(&format!("4-{}", third[0]), "src/main.rs", "slow\nnow it builds");
+    let (code, out) = next(&["--judge"]);
+    assert!(code == 3 && out.contains("round 4 brought nothing") && out.contains("--all"), "{out}");
+    assert_eq!(next(&[]).0, 3);
     let (_, out) = next(&["--report"]);
-    assert!(out.contains("Won: 1") && out.contains("Tried, no gain: 1") && out.contains("Ruled out: 4") && out.contains("Not tried yet: 37"), "{out}");
+    assert!(out.contains("Won: 1") && out.contains("sorts: no, main.rs shows it") && out.contains("Not tried: "), "{out}");
+    let (code, out) = next(&["--all"]);
+    assert!(code == 0 && out.contains("Round 5, "), "{out}");
     // 手元の傾向には、手の名前と結果だけが残る
     let past = fs::read_to_string(at.join("past.tsv")).unwrap();
-    assert!(past.lines().count() == 4 && !past.contains("right") && !past.contains("proof"), "{past}");
+    assert!(past.lines().count() == 16 && past.lines().all(|l| l.split('\t').count() == 2) && !past.contains("main"), "{past}");
+
+    // 設定の誤り
+    fs::write(at.join("race.toml"), format!("[[entry]]\nname = 'it'\ncmd = ['x']\n{cases}")).unwrap();
+    let (code, out) = next(&[]);
+    assert!(code == 2 && out.contains("needs source"), "{out}");
+}
+
+/// 行を 2 倍にすると 4 倍かかるプログラムは、組を比べていると分かる
+#[test]
+fn growth_is_measured() {
+    let at = folder("growth");
+    fs::write(at.join("lines.txt"), "x\n".repeat(400)).unwrap();
+    let entrant = Path::new(env!("CARGO_BIN_EXE_ultra")).with_file_name("examples").join(format!("entrant{}", std::env::consts::EXE_SUFFIX));
+    for (kind, seen) in [("square", true), ("linear", false)] {
+        fs::write(at.join("kind"), kind).unwrap();
+        let _ = fs::remove_file(at.join("race.moves"));
+        fs::write(at.join("race.toml"), format!("source = ['kind']\n[[entry]]\nname = 'it'\ncmd = ['{}', '@{{dir}}/kind', '{{in}}', '{{out}}']\n[[case]]\nname = 'a'\nin = 'lines.txt'\n", entrant.display())).unwrap();
+        let (code, out) = ultra(&at, &["next", "race.toml"]);
+        assert!(code == 0 && out.contains("  pairs: yes, twice the input") == seen && out.contains("  pairs: Is there") != seen, "{out}");
+    }
 }

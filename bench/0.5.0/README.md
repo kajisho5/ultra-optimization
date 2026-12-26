@@ -77,3 +77,14 @@ A fresh agent got the code of `near`, one change, and no list. The tool chose th
 No agent chose for itself: each named the faster ideas it saw (a grid, no square root) and left them alone. But an agent costs about 125,000 tokens here even with a single tool call, so nearly all of it is what an agent loads before it starts. The 28 changes left would take about 3.5 million tokens on this one task. That is too much for a method meant to save tokens.
 
 The order was wrong too. On `near`, "compare only what can match", which brings nearly all of the gain, came 27th of the 31 changes left after the facts. The estimate divides by the work a change takes, so small and easy changes went first.
+
+## The second design, and its plan (fixed before the first run)
+
+The tool now measures what it can, puts changes that cut the amount of work first, hands out six at a time, and adds three tested parts. `near` was used to find all of this out, so it no longer counts.
+
+- Tasks: `log` and `blur`. No agent has seen them yet. But the maker of the skill has, and a test in `next.rs` makes sure that the changes expected to matter for them are in the first round. They are a check of the method, not of unknown programs.
+- Ways: A (no skill) and D (this version), once each. Four runs, same model and prompts as before (`prompts.md`, D like C).
+- Judged on inputs the agents have not seen (seeds 1001 and 1002) and on damaged ones, timed together. Speed is the geometric mean over the two large inputs. A difference counts above 3%.
+- A task is passed if every answer is right, D is not slower than A, and D uses at most 1.5 times the tokens of A.
+- Both passed: release. One: say for which kind it helps, and ask before releasing. None: ask whether only `sweep` and the parts stay.
+- The results are published either way.

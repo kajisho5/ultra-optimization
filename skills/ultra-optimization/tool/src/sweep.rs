@@ -34,6 +34,20 @@ the last build is made with whichever won.
 
 Exit codes: 0 done / 2 bad settings"#;
 
+/// ビルドのコマンドを走らせる。失敗したら、最後の行を返す
+pub fn make(base: &Path, build: &[String]) -> Result<(), String> {
+    let _turn = quiet::wait(false);
+    let done = Command::new(program(base, &build[0])).args(&build[1..]).current_dir(base).stdin(Stdio::null()).output();
+    let done = done.map_err(|e| format!("cannot start {} ({e})", build[0]))?;
+    if done.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&done.stderr);
+    // rustc の最後の行は、件数だけのことが多い。始めの error の行のほうが役に立つ
+    let first = said.lines().find(|l| l.starts_with("error")).or_else(|| said.lines().rev().find(|l| !l.trim().is_empty()));
+    Err(first.unwrap_or("the build failed").trim().into())
+}
+
 struct Sweep<'a> {
     conf: &'a Conf,
     at: usize,
@@ -46,12 +60,7 @@ impl Sweep<'_> {
     }
     fn build(&self, chosen: &[usize]) -> Result<(), String> {
         let Some(build) = &self.conf.build else { return Ok(()) };
-        let build = self.conf.fill(build, chosen);
-        let _turn = quiet::wait(false);
-        let done = Command::new(program(&self.conf.base, &build[0])).args(&build[1..]).current_dir(&self.conf.base).stdin(Stdio::null()).output();
-        let done = done.map_err(|e| format!("cannot start {} ({e})", build[0]))?;
-        let said = String::from_utf8_lossy(&done.stderr);
-        if done.status.success() { Ok(()) } else { Err(said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("the build failed").trim().into()) }
+        make(&self.conf.base, &self.conf.fill(build, chosen))
     }
     /// この設定で作った実行ファイルを、次のビルドで消えない所へ写す
     fn entry(&mut self, chosen: &[usize]) -> Result<Entry, String> {

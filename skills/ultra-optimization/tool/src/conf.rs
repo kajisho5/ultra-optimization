@@ -53,6 +53,8 @@ pub struct Conf {
     pub knobs: Vec<Knob>,
     /// 設定を変えるたびに走らせる、ビルドのコマンド
     pub build: Option<Vec<String>>,
+    /// `ultra next` が候補のフォルダへ写すファイルとフォルダ
+    pub source: Vec<String>,
     /// 偽なら、参照実装とのバイトの比較をせず、`laws` だけで決める
     pub compare: bool,
     pub laws: Vec<Law>,
@@ -270,9 +272,9 @@ impl Conf {
             self.entries[i].cmd = self.fill(&self.entries[i].cmd, &first);
         }
     }
-    /// `{設定の名前}` を、`chosen` 番目の値に置き換える
+    /// `{設定の名前}` を、`chosen` 番目の値に置き換える。`{dir}` は、候補のフォルダに替えてなければ、今のフォルダにする
     pub fn fill(&self, parts: &[String], chosen: &[usize]) -> Vec<String> {
-        let fill = |part: &String| self.knobs.iter().zip(chosen).fold(part.clone(), |part, (knob, &i)| part.replace(&format!("{{{}}}", knob.name), &knob.values[i]));
+        let fill = |part: &String| self.knobs.iter().zip(chosen).fold(part.replace("{dir}", "."), |part, (knob, &i)| part.replace(&format!("{{{}}}", knob.name), &knob.values[i]));
         parts.iter().map(fill).collect()
     }
 }
@@ -295,15 +297,16 @@ pub fn load(path: &Path) -> Result<Conf, String> {
         return Err("compare = false needs an entry that is broken on purpose (broken = true), or nobody knows whether the laws catch anything".into());
     }
 
-    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, compare, laws: vec![], knobs: vec![], build: None, base, entries: vec![], cases: vec![] };
+    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, compare, laws: vec![], knobs: vec![], build: None, source: vec![], base, entries: vec![], cases: vec![] };
     for (table, name) in entries.iter().zip(entry_names) {
         let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("cmd of {name}"))?;
         out.entries.push(Entry { broken: yes(table, "broken", false)?, name, cmd });
     }
     out.build = get(&top[0], "build").map(|build| list(build, "build")).transpose()?;
+    out.source = get(&top[0], "source").map(|source| list(source, "source")).transpose()?.unwrap_or_default();
     for (table, name) in knobs.iter().zip(names("knob", knobs)?) {
         let values = list(get(table, "values").unwrap_or(&Value::Yes(false)), &format!("values of {name}"))?;
-        if ["in", "out", "ref", "cache", "threads"].contains(&&*name) {
+        if ["in", "out", "ref", "cache", "threads", "dir"].contains(&&*name) {
             return Err(format!("a knob cannot be called {name}, because {{{name}}} already means something else"));
         }
         if values.len() < 2 || values.iter().enumerate().any(|(i, value)| values[..i].contains(value)) {
