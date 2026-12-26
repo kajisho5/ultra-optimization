@@ -55,6 +55,9 @@ fn main() {
     match kind {
         "right" => {}
         "slow" => thread::sleep(Duration::from_millis(60)),
+        // 混んだ計算機でも見分けられるほど、差が大きい 2 つ
+        "long" => thread::sleep(Duration::from_millis(400)),
+        "half" => thread::sleep(Duration::from_millis(150)),
         // 行の数の 2 乗か、行の数だけ待つ
         "square" => thread::sleep(Duration::from_micros((data.len() / 2).pow(2) as u64)),
         "linear" => thread::sleep(Duration::from_micros(data.len() as u64 / 2 * 200)),
