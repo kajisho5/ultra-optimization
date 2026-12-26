@@ -12,10 +12,12 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/race-dark.svg">
-    <img src="docs/images/race-light.svg" width="600" alt="1回の競走の図。参照実装は 99 ミリ秒。v1、v2、v3 は変更を1つずつ足して速くなり、68 ミリ秒でC言語の zlib に並ぶ。v4 は差がなく捨てる。わざと入れた間違いは見つかった。">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/race-ja-dark.svg">
+    <img src="docs/images/race-ja-light.svg" width="600" alt="1回の競走の図。参照実装は 99 ミリ秒。v1、v2、v3 は変更を1つずつ足して速くなり、68 ミリ秒でC言語の zlib に並ぶ。v4 は差がなく捨てる。わざと入れた間違いは見つかった。">
   </picture>
 </p>
+
+6.2MB の画面の画像を圧縮した、実際の競走です。線は、測った速さの比のまま、26倍ゆっくり走ります。
 
 くわしい説明と実測の条件は、[英語の README](README.md) にあります。ここでは使い方だけを書きます。
 
@@ -39,6 +41,13 @@
 ```
 
 **小さくする**（ファイル、アプリ、データ）
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/small-ja-dark.svg">
+    <img src="docs/images/small-ja-light.svg" width="600" alt="太さの違う線がばらばらに並んでいる。太さの順に並べ、すき間なく詰め、最後に最初とまったく同じ並びに戻す。">
+  </picture>
+</p>
 
 ```text
 これをできるだけ小さくして：（ファイル、アプリ、データ形式）。取り出した中身は、1バイトも変えないこと。
