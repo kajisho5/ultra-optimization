@@ -17,7 +17,7 @@ fn folder(name: &str) -> PathBuf {
     fs::create_dir_all(&at).unwrap();
     let entrant = Path::new(env!("CARGO_BIN_EXE_ultra")).with_file_name("examples").join(format!("entrant{}", std::env::consts::EXE_SUFFIX));
     fs::write(at.join("a.bin"), "abc").unwrap();
-    let entry = |name: &str| format!("[[entry]]\nname = \"{name}\"\ncmd = ['{}', '{name}', '{{in}}', '{{out}}']\n", entrant.display());
+    let entry = |name: &str| format!("[[entry]]\nname = \"{name}\"\ncmd = ['{}', '{name}', '{{in}}', '{}']\n", entrant.display(), if name == "stdout" { "-" } else { "{out}" });
     fs::write(at.join("race.toml"), format!("rounds = 4\n{}{}[[case]]\nname = \"a\"\nin = \"a.bin\"\n", entry("right"), entry("stdout"))).unwrap();
     at
 }

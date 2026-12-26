@@ -27,7 +27,7 @@ fn race(at: &Path, entries: &[&str], cases: &[usize], more: &[&str]) -> Seen {
     let mut conf = String::from("rounds = 4\n");
     for entry in entries {
         let kind = entry.trim_start_matches('!');
-        conf += &format!("[[entry]]\nname = \"{kind}\"\ncmd = ['{}', '{kind}', '{{in}}', '{{out}}'", entrant.display());
+        conf += &format!("[[entry]]\nname = \"{kind}\"\ncmd = ['{}', '{kind}', '{{in}}', '{}'", entrant.display(), if kind == "stdout" { "-" } else { "{out}" });
         conf += match kind {
             "keeps" | "trusts-time" | "trusts-file" => ", '{cache}']\n",
             "spreads" | "drops" => ", '{threads}']\n",
@@ -87,6 +87,39 @@ fn wrong_answers_do_not_race() {
     race(&at, &["right", "hangs"], &[100], &["--check", "--timeout", "0.5"]).says(1, &["wrong exit code (timeout)  stopped after 0.5 s"]);
 }
 
+/// 参照実装が時間切れなら、正解が分からない。同じ時間切れの候補も、間に合った候補も、正しいとは言わない
+#[test]
+fn a_reference_without_an_answer() {
+    let at = folder("late");
+    let late = "hangs: disqualified, 1 failure, e.g. 100 bytes: no answer from the reference, so the right answer is unknown  stopped after 0.5 s";
+    let others = ["hangs-wrong: not judged", "right: not judged", "broken: not judged"];
+    let all = ["hangs", "hangs-wrong", "right", "!broken"];
+    let seen = race(&at, &all, &[100], &["--check", "--timeout", "0.5"]);
+    seen.says(1, &[&[late][..], &others].concat());
+    assert!(!seen.out.contains(": correct"), "{}", seen.out);
+    let seen = lawful(&at, &all, &[("total", "")], &[100], &["--check", "--timeout", "0.5"]);
+    seen.says(1, &[&[late][..], &others].concat());
+    // 速さも測らない
+    assert!(!race(&at, &all, &[100], &["--timeout", "0.5"]).out.contains("Speed"));
+    // 間に合ったケースで見つけた間違いは、そのまま知らせる
+    race(&at, &["hangs-if-100", "broken"], &[4096, 100], &["--check", "--timeout", "2"]).says(1, &["broken: disqualified, 1 failure, e.g. 4096 bytes: wrong answer"]);
+}
+
+/// `{out}` を受け取って 0 で終わったのに、ファイルを作らなければ、答えていない。空のファイルは、答えのうち
+#[test]
+fn a_file_that_was_promised() {
+    let at = folder("promise");
+    let none = "no answer  ended with 0 but did not write {out}";
+    race(&at, &["right", "promises"], &[100], &["--check"]).says(1, &[&format!("promises: disqualified, 1 failure, e.g. 100 bytes: {none}")]);
+    lawful(&at, &["right", "promises", "!broken"], &[("total", "")], &[4096], &["--check"]).says(1, &[&format!("promises: disqualified, 1 failure, e.g. 4096 bytes: {none}")]);
+    race(&at, &["right", "empty"], &[100], &["--check"]).says(1, &["empty: disqualified, 1 failure, e.g. 100 bytes: wrong answer"]);
+    race(&at, &["empty", "nothing", "!right"], &[100], &["--check"]).says(1, &[&format!("nothing: disqualified, 1 failure, e.g. 100 bytes: {none}")]);
+    // 参照実装が作らなければ、正解が分からない
+    race(&at, &["promises", "right"], &[100], &["--check"]).says(1, &["promises: disqualified, 1 failure, e.g. 100 bytes: no answer from the reference", "right: not judged"]);
+    // 壊れた入力で、ファイルを作らずに同じ終了コードで終わるのは、正しい答え
+    race(&at, &["exits", "exits-too", "!broken"], &[0, 4096], &["--check"]).says(0, &["exits-too: correct"]);
+}
+
 /// 古い結果や壊れた結果を答えるキャッシュは、必ず見つける
 #[test]
 fn stale_and_damaged_caches() {
@@ -104,6 +137,10 @@ fn threads() {
     let seen = race(&at, &["right", "spreads", "!drops"], &[0, 100, 4096], &[]);
     seen.says(0, &["spreads: correct", "drops: caught, as it should be (100 bytes: the answer changed on run 1 with 3 threads)", &format!("spreads ({cores} thread")]);
     assert_eq!(seen.out.contains("spreads (1 thread)"), cores > 1, "{}", seen.out);
+    // 1 回なら見つけ、0 回は受け付けない
+    race(&at, &["right", "drops"], &[100], &["--check", "--repeat", "1"]).says(1, &["drops: disqualified, 1 failure, e.g. 100 bytes: the answer changed on run 1 with 3 threads"]);
+    race(&at, &["right", "drops"], &[100], &["--check", "--repeat", "0"]).says(2, &["repeat must be 1 or more"]);
+    race(&at, &["right", "drops"], &[100], &["--check", "--repeat=0"]).says(2, &["repeat must be 1 or more"]);
 }
 
 /// 1 回目は正しくても、走らせるたびに答えが変わる候補は、計測中か --repeat で見つける

@@ -71,7 +71,8 @@ One thread and all cores are timed separately.
 Any candidate whose answer changes while it is being timed is disqualified.
 Several ultra processes on one machine check answers side by side, but take turns timing.
 
-Without {out}, standard output is the answer. The exit code is part of the answer too.
+Without {out}, standard output is the answer. With {out}, a run that ends with 0 has to write that file, even if it is
+empty. The exit code is part of the answer too.
 Paths are relative to the folder that holds race.toml.
 
 The red card needs a gain of at least 10 ms that is larger than the wobble of the reference. It names no entry, case or file, and is not sent anywhere.
@@ -104,6 +105,8 @@ struct Checked {
     marks: Vec<Vec<Vec<Option<f64>>>>,
     /// 性質ごとに、わざと壊した実装を見つけたか
     caught: Vec<bool>,
+    /// 参照実装が答えを出さず、正解の分からないケースがあったか
+    unknown: bool,
 }
 
 impl Judge {
@@ -151,7 +154,9 @@ impl Judge {
             };
             let got = self.run(entry, Some(&source), self.timeout, self.way(warm));
             differs |= *first.get_or_insert(want) != want;
-            if got.answer != want {
+            if !want.exists() {
+                bad.push(format!("{}: no answer to compare with while the cache was checked ({})", case.name, want.code()));
+            } else if got.answer != want {
                 bad.push(format!("{}: {what}{}", case.name, tail(&got)));
             }
         };
@@ -205,6 +210,7 @@ impl Judge {
         let mut mine = vec![vec![]; entries.len()];
         let mut marks = vec![vec![vec![]; entries.len()]; self.conf.laws.len()];
         let mut caught = vec![false; self.conf.laws.len()];
+        let mut unknown = false;
         for case in &self.conf.cases {
             let input = case.input.as_deref();
             let mut keep = |i: usize, seconds: f64| {
@@ -217,6 +223,13 @@ impl Judge {
             wants.push(twin.answer);
             mine[0].push(twin.answer);
             marks.iter_mut().flatten().for_each(|row| row.push(None));
+            if !twin.answer.exists() {
+                // 正解が分からないので、このケースでは誰も合格にも失格にもしない
+                wrong[0].push(format!("{}: no answer from the reference, so the right answer is unknown{}", case.name, tail(&twin)));
+                mine[1..].iter_mut().for_each(|row| row.push(twin.answer));
+                unknown = true;
+                continue;
+            }
             // 途中で落ちるのが正しいケースでは、答えがないので、性質は調べない
             let lawful = !self.conf.laws.is_empty() && matches!(twin.answer, Answer::Done { code: 0, .. });
             if lawful {
@@ -249,7 +262,7 @@ impl Judge {
                 }
                 if !same {
                     let (code, right) = (got.answer.code(), twin.answer.code());
-                    let why = if code == right { "wrong answer".into() } else { format!("wrong exit code ({code})") };
+                    let why = if got.answer == Answer::NoFile { "no answer".into() } else if code == right { "wrong answer".into() } else { format!("wrong exit code ({code})") };
                     wrong[i].push(format!("{}: {why}{}", case.name, tail(&got)));
                     // 候補ではなく、参照実装のほうが揺れていることもある
                     if !entry.broken && wrong[0].is_empty() && self.run(&entries[0], input, self.timeout, self.way(false)).answer != twin.answer {
@@ -271,11 +284,11 @@ impl Judge {
             }
         }
         for (i, entry) in entries.iter().enumerate().skip(1) {
-            if entry.reuses() && !told[i] && wrong[i].is_empty() {
+            if entry.reuses() && !told[i] && !unknown && wrong[i].is_empty() {
                 wrong[i].push("no case changes the reference's answer when its input changes, so a stale result would go unnoticed".into());
             }
         }
-        Checked { wrong, fixed, wants, mine, marks, caught }
+        Checked { wrong, fixed, wants, mine, marks, caught, unknown }
     }
 }
 
@@ -381,6 +394,9 @@ pub fn main(mut args: Vec<String>) -> u8 {
     let (against, only) = (option(&mut args, "--against"), option(&mut args, "--only"));
     let (rounds, timeout) = (number::<usize>(&mut args, "--rounds"), number::<f64>(&mut args, "--timeout"));
     let repeat = number::<usize>(&mut args, "--repeat");
+    if repeat == Some(0) {
+        wrong_setting("repeat must be 1 or more, or an answer that changes with the number of threads goes unnoticed");
+    }
     let log = option(&mut args, "--log").map(PathBuf::from);
     no_more_options(&args);
     let [path] = args.as_slice() else { misuse("name one race.toml (format: ultra race --help)") };
@@ -406,7 +422,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let all = Judge { conf, scratch: Scratch::new(), timeout, repeat, cores };
     let turn = quiet::wait(false);
-    let Checked { wrong, fixed, wants, mine, marks, caught } = all.check();
+    let Checked { wrong, fixed, wants, mine, marks, caught, unknown } = all.check();
     drop(turn);
     let entries = &all.conf.entries;
     let mut failed = false;
@@ -415,6 +431,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
         failed |= entry.broken == bad.is_empty();
         say!("  {}: {}", entry.name, match (entry.broken, bad.first()) {
             (true, Some(example)) => format!("caught, as it should be ({example})"),
+            (_, None) if unknown => "not judged, because the reference gave no answer in at least one case".into(),
             (true, None) => "slipped through. Add cases before anything else".into(),
             (false, Some(example)) => format!("disqualified, {}, e.g. {example}", count(bad.len(), "failure")),
             (false, None) => "correct".into(),
@@ -479,13 +496,13 @@ pub fn duel(mut conf: Conf, against: &str, others: &[String], rounds: usize) -> 
     let Checked { wrong, fixed, mine, .. } = all.check();
     drop(turn);
     let entries = &all.conf.entries;
-    if let Some(i) = (0..entries.len()).find(|&i| entries[i].broken && wrong[i].is_empty()) {
-        wrong_setting(&format!("{} is broken on purpose, but slipped through. Add cases before anything else", entries[i].name));
-    }
     let at = |name: &str| entries.iter().position(|e| e.name == name).unwrap_or_else(|| wrong_setting(&format!("no such entry: {name}")));
     let rival = at(against);
     if let Some(i) = [0, rival].into_iter().find(|&i| !wrong[i].is_empty()) {
         wrong_setting(&format!("{} gives a wrong answer itself: {}", entries[i].name, wrong[i][0]));
+    }
+    if let Some(i) = (0..entries.len()).find(|&i| entries[i].broken && wrong[i].is_empty()) {
+        wrong_setting(&format!("{} is broken on purpose, but slipped through. Add cases before anything else", entries[i].name));
     }
     let racers: Vec<usize> = (0..entries.len()).filter(|&i| wrong[i].is_empty() && (i == rival || others.contains(&entries[i].name))).collect();
     let (changed, marks) = if racers.len() > 1 {

@@ -58,13 +58,19 @@ fn main() {
         // 混んだ計算機でも見分けられるほど、差が大きい 2 つ
         "long" => thread::sleep(Duration::from_millis(400)),
         "half" => thread::sleep(Duration::from_millis(150)),
-        // 行の数の 2 乗か、行の数だけ待つ
-        "square" => thread::sleep(Duration::from_micros((data.len() / 2).pow(2) as u64)),
+        // 行の数の 2 乗か、行の数だけ待つ。混んだ計算機では数十 ms 余分に待つことがあるので、長めにする
+        "square" => thread::sleep(Duration::from_micros((data.len() / 2).pow(2) as u64 * 4)),
         "linear" => thread::sleep(Duration::from_micros(data.len() as u64 / 2 * 200)),
         // slow より速いが、4096 バイトのときだけ間違える
         "cheats" if data.len() == 4096 => answer.push('!'),
         "cheats" => {}
         "hangs" => thread::sleep(Duration::from_secs(20)),
+        "hangs-if-100" if data.len() == 100 => thread::sleep(Duration::from_secs(20)),
+        "hangs-if-100" => {}
+        "hangs-wrong" => {
+            thread::sleep(Duration::from_secs(20));
+            answer.push('!');
+        }
         "big" => {
             hint::black_box(vec![1u8; 96 << 20]);
         }
@@ -88,9 +94,12 @@ fn main() {
         }
         "shifts" => {}
         "nan" => answer = "NaN\n".into(),
-        "exits" if data.is_empty() => process::exit(3),
-        "exits" => {}
-        "stdout" => return print!("{answer}"),
+        "exits" | "exits-too" if data.is_empty() => process::exit(3),
+        "exits" | "exits-too" => {}
+        // 出力先を受け取ったのに、作らない 2 つと、空のファイルを作るもの
+        "nothing" => return,
+        "empty" => answer.clear(),
+        "stdout" | "promises" => return print!("{answer}"),
         "spreads" | "drops" => answer = spread(&data, args[3].parse().unwrap(), kind == "spreads"),
         // 走るたびに、入力の隣のファイルに 1 文字足す。7 回目と 5 回目だけ、答えを間違える
         "wavers" | "wavers-soon" => {

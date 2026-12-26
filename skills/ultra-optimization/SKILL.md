@@ -4,7 +4,7 @@ description: Make a program faster, or files, apps and data smaller, without cha
 license: MIT
 compatibility: Needs a shell (sh). The bundled tool is downloaded from GitHub, or built with Rust 1.89 or later where that is not possible. No libraries.
 metadata:
-  version: "0.5.0"
+  version: "0.5.1"
 ---
 
 # ultra-optimization

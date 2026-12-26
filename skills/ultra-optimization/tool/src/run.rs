@@ -15,12 +15,19 @@ use std::time::{Duration, Instant};
 pub enum Answer {
     Done { code: i32, body: [u8; 32] },
     TimeUp,
+    /// `{out}` を受け取って 0 で終わったのに、ファイルを作らなかった
+    NoFile,
 }
 impl Answer {
+    /// 答えがあるか。なければ、同じ終わり方どうしでも「一致した」とは言えない
+    pub fn exists(&self) -> bool {
+        matches!(self, Answer::Done { .. })
+    }
     pub fn code(&self) -> String {
         match self {
             Answer::Done { code, .. } => code.to_string(),
             Answer::TimeUp => "timeout".into(),
+            Answer::NoFile => "no file".into(),
         }
     }
 }
@@ -110,11 +117,14 @@ pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, 
     let mut error = vec![];
     let _ = File::open(&stderr).and_then(|f| f.take(300).read_to_end(&mut error));
     let error = String::from_utf8_lossy(&error).trim().lines().next().map(String::from);
+    if code(status) == 0 && entry.writes() && !out.is_file() {
+        return Outcome { answer: Answer::NoFile, seconds, memory, cpu, error: Some("ended with 0 but did not write {out}".into()) };
+    }
     let body = digest(&answered(scratch));
     Outcome { answer: Answer::Done { code: code(status), body }, seconds, memory, cpu, error }
 }
 
-/// 答えの入ったファイル
+/// 答えの入ったファイル。`{out}` を受け取らない候補と、ファイルを作る前にエラーで終わった候補は、標準出力
 pub fn answered(scratch: &Scratch) -> PathBuf {
     let out = scratch.at("out");
     if out.is_file() { out } else { scratch.at("stdout") }
