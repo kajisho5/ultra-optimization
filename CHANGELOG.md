@@ -21,7 +21,7 @@ To update, run `npx skills add kajisho5/ultra-optimization` again, or download `
 - **Settings without an agent.** `ultra sweep` builds and races every value of every `[[knob]]` in `race.toml` by itself, and keeps what wins.
 - **Three tested parts.** Finding close points, spreading work over all cores, and reading and writing numbers come as Rust files to connect, without `unsafe` or dependencies.
 - **For when it is stuck.** `ultra next` measures the reference and hands out all 45 changes in rounds of six. The agent writes each, and the race decides.
-- **A comparison that the skill did not win.** On four small programs, agents with the skill were 0.84 to 1.44 times as fast as agents without it, and used 2 to 42% more tokens. See `bench/0.5.0`.
+- **A comparison that the skill did not win.** On four small programs, agents with the skill were 0.84 to 1.20 times as fast as agents without it, and used 2 to 42% more tokens. One run that did not follow the method is left out. See `bench/0.5.0`.
 - **Four entries moved.** The ideas from zerolang, Koka, Halide and Futhark stood under "when to stop" in 0.4.0.
 
 `race.toml` and `ci.toml` files from before work unchanged.
