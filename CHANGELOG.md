@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1
+
+Three holes in the judge are closed. Each let a candidate pass that had not shown the right answer.
+
+- **A reference that runs out of time.** With `--timeout`, a reference and a candidate that were both stopped counted as the same answer. Now the reference fails with "no answer from the reference", and candidates that made no mistake elsewhere are "not judged".
+- **A file that was never written.** If `cmd` contains `{out}` and the run ends with 0, it has to write that file. An empty file is still an answer. Before, `ultra` quietly read standard output instead.
+- **`--repeat 0`.** It skipped the check with different numbers of threads. It is now an error.
+
+`race.toml` files work unchanged, with one exception: if a command names `{out}` but writes its answer to standard output, take `{out}` out of its `cmd`.
+
+To update, run `npx skills add kajisho5/ultra-optimization` again, or download `ultra-optimization.skill` below.
+
 ## 0.5.0
 
 - **Just paste this.** The README starts with two prompts that work without installing anything: one to make a program faster, one to make files, apps and data smaller.

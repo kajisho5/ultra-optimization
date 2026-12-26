@@ -22,6 +22,10 @@ impl Entry {
     pub fn reuses(&self) -> bool {
         self.cmd.iter().any(|part| part.contains("{cache}"))
     }
+    /// 答えをファイルに書く候補か
+    pub fn writes(&self) -> bool {
+        self.cmd.iter().any(|part| part.contains("{out}"))
+    }
     /// スレッドの数を変えられる候補か
     pub fn spreads(&self) -> bool {
         self.cmd.iter().any(|part| part.contains("{threads}"))
