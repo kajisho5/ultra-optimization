@@ -34,7 +34,7 @@ AI に「速くして」と頼むと、速いコードはすぐ出てきます�
 npx skills add kajisho5/ultra-optimization
 ```
 
-使っているエージェントを選ぶと、それぞれの決まった場所に入ります。Codex CLI・Gemini CLI・opencode では、スキルとして認識されることまで確かめました。実際の高速化に使ったのは、まだ Claude だけです。Codex は標準で通信を止めているので、判定ツールを落とす前に許可を聞かれます。
+使っているエージェントを選ぶと、それぞれの決まった場所に入ります。Codex CLI・Gemini CLI・opencode では、スキルとして認識されることまで確かめました。Google の Antigravity と Meta の Muse Code も、同じ場所（`~/.agents/skills`）を読むとされていますが、試していません。Muse Code は一覧にないので、`-g -a universal` を付けて入れます。実際の高速化に使ったのは、まだ Claude だけです。Codex は標準で通信を止めているので、判定ツールを落とす前に許可を聞かれます。
 
 Claude のアプリでは、[最新のリリース](https://github.com/kajisho5/ultra-optimization/releases/latest)の `ultra-optimization.skill` を、スキルの管理画面から追加します。
 
