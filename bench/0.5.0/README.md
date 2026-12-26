@@ -131,3 +131,28 @@ One new task, once without the skill (A) and once with it (E). Same model, promp
 The original is written from this one line, plainly, before the skill is touched again. If a tool bug is found after this commit, it is written down here.
 
 Passed if every answer is right on inputs the agents have not seen, E is not more than 3% slower than A, and E uses at most 1.5 times the tokens. Passed: release. Not passed: only `sweep` and the parts are left to talk about.
+
+### `life`, and the verdict
+
+Drawn: 3, `life`. (With a side of 1, the original counts differently from its own first comment. Both agents got the same program, and both kept what it does.)
+
+Times the original (big1001 / big1002), all answers right in 22 cases: A 66.4x / 54.3x with 148,758 tokens, E 61.8x / 51.9x with 181,178 (1.22 times as many). **Not passed: E is about 6% slower**, more than the 3% allowed.
+
+**The method was not followed again.** The agent wrote its own fast version first, with the same idea as A (64 cells in one word). `ultra next` then refused its race.toml, because the reference ran `{dir}/ref/main`, which the build did not make. Instead of correcting that line, the agent left `ultra next` out.
+
+## All runs together
+
+Speed against the run without the skill on the same task. One run each, so differences of a few percent mean nothing, and larger ones not much.
+
+| Run | What the agent did | Speed | Tokens |
+|---|---|--:|--:|
+| `near`, void | own idea first, then the race | 1.44x | 1.10x |
+| `log`, D | own idea in the end | 1.20x | 1.42x |
+| `life`, E | own idea first | 0.94x | 1.22x |
+| `near`, C | changes from the tool, stopped early | 0.85x | 1.02x |
+| `blur`, D | changes from the tool, to the end | 0.84x | 1.19x |
+
+- There is no proof that the skill makes a program faster than an agent makes it without the skill. It costs 2% to 42% more tokens.
+- The idea behind 0.5.0, that an agent does better when the tool chooses, is not supported. Both runs that took their changes from the tool ended slower. The three with an idea of their own did not do worse than 6% below.
+- Every answer was right in every run, without the skill too. On programs this small, the judge found nothing that the agents had not found themselves.
+- Not tested: large programs, long sessions, other models, a person's own code.
