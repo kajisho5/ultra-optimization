@@ -1,0 +1,18 @@
+interpreted: no, the program is compiled Rust
+waits: no, one read of a 216 KB file and one write; the time is CPU
+small-io: no, one read and one write
+same-run: no, each run reads its own input once
+same-step: no, the reach-to-float test is now done once, in largest_d2
+searches: yes, each cell looks up up to four neighbour cells with binary_search over the cell list
+pairs: yes, cells are compared pairwise with their neighbours; only nearby cells are visited (measured: 46913 pairs found for the example)
+sorts: yes, the points are sorted by cell once
+text: yes, every number is parsed with str::parse
+choices: no, the answer is a count per point, not a choice among routes or plans
+inexact: no, every answer must stay exact
+large: no, the points take about 320 KB, below the L2 size
+pointers: no, points and cells are flat tuples in Vecs
+allocates: yes, the output loop calls to_string once per point
+ranges: yes, the work is per neighbourhood of cells
+stages: yes, parse, build cells, count pairs, format output
+few-inputs: no, the hot loop compares two coordinate pairs of 64-bit numbers, which have many possible inputs
+long: no, one run takes about 7 ms on one core
