@@ -261,7 +261,7 @@ It changes nothing in your project, and the output and the exit code of the comm
 
 **Settings, without an agent.** [`ultra sweep`](skills/ultra-optimization/tool/src/sweep.rs) builds and races every value of every setting by itself, one setting at a time, and keeps what wins: compiler flags, buffer sizes, thresholds, the number of threads. It costs no tokens.
 
-**A list of ideas.** [45 changes that make code faster, and a second list for making things smaller](skills/ultra-optimization/references/ideas.md), on one page. For three of them, there are [tested Rust files to connect](skills/ultra-optimization/parts), without `unsafe` or dependencies: finding close points, spreading work over all cores, and reading and writing numbers.
+**A list of ideas.** [45 changes that make code faster, and lists for making things smaller, for cheaper arithmetic and for shorter code](skills/ultra-optimization/references/ideas.md), on one page. For three of them, there are [tested Rust files to connect](skills/ultra-optimization/parts), without `unsafe` or dependencies: finding close points, spreading work over all cores, and reading and writing numbers.
 
 **When it is stuck.** [`ultra next`](skills/ultra-optimization/tool/src/next.rs) measures the program, asks for a few facts, and hands out all 45 changes in rounds of six. The agent has to write each one or copy the line of code that shows why it cannot be made. This is thorough and costs many tokens. It is not the default, for [a reason](#does-the-skill-help).
 

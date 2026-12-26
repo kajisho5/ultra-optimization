@@ -4,7 +4,7 @@
 
 - **Just paste this.** The README starts with two prompts that work without installing anything: one to make a program faster, one to make files, apps and data smaller.
 - **Smaller.** The skill now also covers compression and size: leave out, arrange, pack, know the limit. The judge does not measure file sizes yet.
-- **One page of ideas.** `references/ideas.md` holds 45 changes for speed, drawn from the library, and a list for size. The agent writes its own best version first and reads the list afterwards.
+- **One page of ideas.** `references/ideas.md` holds 45 changes for speed, drawn from the library, and lists for size, for cheaper arithmetic and for shorter code. The agent writes its own best version first and reads the list afterwards.
 - **A much shorter skill.** `SKILL.md` went from 16 to 7 KB. The steps in full are in `references/steps.md`.
 - **Settings without an agent.** `ultra sweep` builds and races every value of every `[[knob]]` in `race.toml` by itself, and keeps what wins.
 - **Three tested parts.** Finding close points, spreading work over all cores, and reading and writing numbers come as Rust files to connect, without `unsafe` or dependencies.

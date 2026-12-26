@@ -96,3 +96,28 @@ Leave out first, then arrange, then pack. Packing cannot make up for what should
 - **No method shrinks everything.** Some inputs have to grow. (classics/38)
 - **Do not tune on the test.** Keep files apart that you look at only once, at the end.
 - **Check the way back.** Packing that cannot be unpacked is deletion. Test damaged and cut files too: they have to fail cleanly, never return wrong data.
+
+## Arithmetic
+
+For the innermost loop only. Compilers already turn a division by a **constant** into a multiplication and a remainder by a constant power of two into a mask, so look for what they cannot know. Test every one of these against the plain form, at the edges of the range first.
+
+- **Many divisions by the same number.** Work out its reciprocal once, then multiply and shift. For `n` and `d` that fit into 32 bits, with `d` at least 2: `m = u64::MAX / d + 1`, and `n / d` is `(m as u128 * n as u128) >> 64`, exactly.
+- **A remainder that only wraps around.** `i += 1; if i == n { i = 0 }` instead of `(i + 1) % n`.
+- **A sum over a moving window.** Add what comes in, subtract what goes out, instead of adding everything again.
+- **Sums over many ranges.** Keep running totals once. Every range is then one subtraction.
+- **Comparing fractions or distances.** `a * d < c * b` instead of `a / b < c / d`, for positive `b` and `d` and if nothing overflows. Squares instead of roots, but if the old code rounded, a tie can come out differently.
+- **Powers and polynomials.** Square repeatedly, and use `(a * x + b) * x + c` instead of powers of `x`.
+- **Quotient and remainder together.** Divide once, and get the remainder as `n - q * d`.
+- **Many small values in one step.** Pack yes and no into the bits of a word, and work on 64 of them with one `&`, `|`, `^` or addition. Counting neighbours in the game of life this way was about 60 times as fast in our comparison, other changes included.
+
+## Shorter code
+
+Shorter is not faster by itself, so race it like everything else. But short code is easier to check, and it often shows that work was done twice. Short means fewer things to understand, not fewer characters.
+
+- **A formula instead of a loop.** The sum of 1 to n is `n * (n + 1) / 2`. Look for a rule before you simulate the steps. (classics/376)
+- **One case instead of five.** Choose the data so that the edges need no code of their own: a border around the grid, an end mark, an empty first entry.
+- **Data instead of branches.** A table of cases, and one loop that reads it.
+- **One pass that answers everything.** Collect the count, the sum and the largest value together.
+- **What the standard library has already.** Sorting, searching, chunks, windows and grouping are tested, and usually fast.
+- **Delete.** Options nobody sets, checks that cannot fail, conversions there and back, code for a case that cannot occur. Prove that it cannot, or keep it.
+- **Stop when it gets harder to read.** If a line needs a longer comment than the code it replaced, it is not shorter.
