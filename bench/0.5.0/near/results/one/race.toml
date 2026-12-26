@@ -1,0 +1,55 @@
+rounds = 7
+[[entry]]
+name = "ref"
+cmd = ["./ref", "{in}", "{out}"]
+
+[[entry]]
+name = "broken"
+cmd = ["./broken", "{in}", "{out}"]
+broken = true
+[[entry]]
+name = "m2"
+cmd = ["./m2/main", "{in}", "{out}"]
+[[entry]]
+name = "m3"
+cmd = ["./m3/main", "{in}", "{out}"]
+[[case]]
+name = "big2001"
+in = "cases/big2001"
+time = true
+[[case]]
+name = "big2002"
+in = "cases/big2002"
+time = true
+[[case]]
+name = "blank"
+in = "cases/blank"
+time = false
+[[case]]
+name = "bytes"
+in = "cases/bytes"
+time = false
+[[case]]
+name = "cut"
+in = "cases/cut"
+time = false
+[[case]]
+name = "empty"
+in = "cases/empty"
+time = false
+[[case]]
+name = "odd"
+in = "cases/odd"
+time = false
+[[case]]
+name = "short"
+in = "cases/short"
+time = false
+[[case]]
+name = "small2001"
+in = "cases/small2001"
+time = false
+[[case]]
+name = "small2002"
+in = "cases/small2002"
+time = false

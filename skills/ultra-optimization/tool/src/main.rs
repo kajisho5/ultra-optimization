@@ -9,9 +9,11 @@ mod draw;
 mod hash;
 mod judge;
 mod lookup;
+mod next;
 mod quiet;
 mod race;
 mod run;
+mod sweep;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -19,6 +21,8 @@ use std::process::ExitCode;
 const HELP: &str = "\
 Usage:
   ultra race race.toml     race candidates: right first, then fast, then lean. Format: ultra race --help
+  ultra sweep race.toml    try every build and run setting by itself, and keep what wins. Help: ultra sweep --help
+  ultra next race.toml     hand out the next change to try, likely ones first. Help: ultra next --help
   ultra ci ci.toml         run checks, skipping those that passed and have not changed. Format: ultra ci --help
   ultra count -- COMMAND   run a build or a test, and count compilations that ran more than once. Help: ultra count --help
   ultra busy -- COMMAND    run a build or a test so that it never overlaps a timing
@@ -83,6 +87,8 @@ fn main() -> ExitCode {
     let command = if args.is_empty() { String::new() } else { args.remove(0) };
     ExitCode::from(match command.as_str() {
         "race" => race::main(args),
+        "sweep" => sweep::main(args),
+        "next" => next::main(args),
         "ci" => ci::main(args),
         "busy" => quiet::busy(args),
         "lookup" => lookup::main(args),

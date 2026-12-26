@@ -70,7 +70,7 @@ jobs:
       - name: Get ultra
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: 0.4.0
+          VERSION: 0.5.0
         run: |
           case "$RUNNER_OS" in Linux) os=linux ;; macOS) os=macos ;; Windows) os=windows exe=.exe ;; esac
           file="ultra-$os-$(echo "$RUNNER_ARCH" | tr A-Z a-z)${exe:-}"

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0
+
+- **Just paste this.** The README starts with two prompts that work without installing anything: one to make a program faster, one to make files, apps and data smaller.
+- **Smaller.** The skill now also covers compression and size: leave out, arrange, pack, know the limit. The judge does not measure file sizes yet.
+- **One page of ideas.** `references/ideas.md` holds 45 changes for speed, drawn from the library, and lists for size, for cheaper arithmetic and for shorter code. The agent writes its own best version first and reads the list afterwards.
+- **A much shorter skill.** `SKILL.md` went from 16 to 7 KB. The steps in full are in `references/steps.md`.
+- **Settings without an agent.** `ultra sweep` builds and races every value of every `[[knob]]` in `race.toml` by itself, and keeps what wins.
+- **Three tested parts.** Finding close points, spreading work over all cores, and reading and writing numbers come as Rust files to connect, without `unsafe` or dependencies.
+- **For when it is stuck.** `ultra next` measures the reference and hands out all 45 changes in rounds of six. The agent writes each, and the race decides.
+- **A comparison that the skill did not win.** On four small programs, agents with the skill were 0.84 to 1.44 times as fast as agents without it, and used 2 to 42% more tokens. See `bench/0.5.0`.
+- **Four entries moved.** The ideas from zerolang, Koka, Halide and Futhark stood under "when to stop" in 0.4.0.
+
+`race.toml` and `ci.toml` files from before work unchanged.
+
+To update, run `npx skills add kajisho5/ultra-optimization` again, or download `ultra-optimization.skill` below.
+
 ## 0.4.0
 
 - **The same work, twice.** `ultra count -- cargo test` lists the compilations that ran more than once, and what the repeats cost. It changes nothing in the project.

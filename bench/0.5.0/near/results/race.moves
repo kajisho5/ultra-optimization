@@ -1,0 +1,20 @@
+(facts)	answered	-	1.000	facts.txt
+native	none	-	1.000	interpreted: no, the program is compiled Rust
+wait-together	none	-	1.000	waits: no, one read of a 216 KB file and one write; the time is CPU
+batch-io	none	-	1.000	small-io: no, one read and one write
+persist-cache	none	-	1.000	same-run: no, each run reads its own input once
+incremental	none	-	1.000	same-run: no, each run reads its own input once
+memo	none	-	1.000	same-step: no, the reach-to-float test is now done once, in largest_d2
+dedup	none	-	1.000	same-step: no, the reach-to-float test is now done once, in largest_d2
+better-search	none	-	1.000	choices: no, the answer is a count per point, not a choice among routes or plans
+approximate	none	-	1.000	inexact: no, every answer must stay exact
+hot-cold	none	-	1.000	large: no, the points take about 320 KB, below the L2 size
+smaller-types	none	-	1.000	large: no, the points take about 320 KB, below the L2 size
+stream	none	-	1.000	large: no, the points take about 320 KB, below the L2 size
+blocks	none	-	1.000	large: no, the points take about 320 KB, below the L2 size
+flat-layout	none	-	1.000	pointers: no, points and cells are flat tuples in Vecs
+table	none	-	1.000	few-inputs: no, the hot loop compares two coordinate pairs of 64-bit numbers, which have many possible inputs
+threads	none	-	1.000	long: no, one run takes about 7 ms on one core
+contention	none	-	1.000	long: no, one run takes about 7 ms on one core
+library	faster	fast	82.705	
+reuse-buffers	faster	alloc	1.101	

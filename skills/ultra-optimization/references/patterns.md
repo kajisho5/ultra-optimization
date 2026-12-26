@@ -43,6 +43,7 @@
 - classics/240 | Goodhart's Law | Once a metric is the target, it stops measuring. Use it to diagnose.
 - classics/383 | Yozume: The Unintended Solution | Before you publish a test, hunt for ways to pass it that you did not intend. Keep each one as an entry that is broken on purpose.
 - modern/12/73 | Agentic Verified Optimization | Race a program against itself to learn how much the machine wobbles, and distrust smaller gains. At the end, measure the whole program, not the function.
+- modern/12/75 | zerolang: Code Alignment | An unrelated edit can shift where a loop sits in memory. If a gain of a few percent disappears when you move code around, it was luck.
 
 ## 5. Remove work that need not be done
 - classics/63 | Memoization / Tabulation | Reuse only what the same input always produces. Put hidden inputs into the key.
@@ -92,6 +93,9 @@ Fit the machine:
 - classics/360 | Lookup Table Instead of Branching | With few kinds of input, remembering beats computing.
 - classics/349 | SWAR Population Count | Treat one register as a bundle of small lanes.
 - classics/65 | Amortized Analysis | Cheap overall can still be slow once. Check the worst case if response time matters.
+- modern/12/76 | Koka: fip | If nobody else needs the input, reuse its memory in place. Then guard it with a test that counts allocations, so that the next edit cannot bring them back unnoticed.
+- modern/12/77 | Halide: Algorithm and Schedule | Write what one element is in a single place, and vary only the order, tiles and threads around it. Then an experiment with the order cannot damage the formula.
+- modern/12/78 | Futhark: Autotuned Thresholds | If small and large inputs have different winners, keep both and switch by size. Measure the threshold, keep it in one place with the command that measures it, and test on both sides of it.
 Do it at the same time:
 - classics/17 | Quicksort | Independent parts can run in parallel. Pair a method that is fast on average with a guard for the worst case.
 - classics/75-2 | List Scheduling / Graham's Algorithm | Hand out the big jobs first, so that none is left over at the end.
@@ -121,10 +125,6 @@ When to stop:
 - modern/8/31 | Culminating Point of Attack | Set the conditions for stopping before you expand, and pause before the strength runs out.
 - classics/261 | Sunk Cost Fallacy | Ask: would I choose this today, starting from here?
 - classics/267 | IKEA Effect | Judge your own design and the existing one by the same measure.
-- modern/12/75 | zerolang: Code Alignment | An unrelated edit can shift where a loop sits in memory. If a gain of a few percent disappears when you move code around, it was luck.
-- modern/12/76 | Koka: fip | If nobody else needs the input, reuse its memory in place. Then guard it with a test that counts allocations, so that the next edit cannot bring them back unnoticed.
-- modern/12/77 | Halide: Algorithm and Schedule | Write what one element is in a single place, and vary only the order, tiles and threads around it. Then an experiment with the order cannot damage the formula.
-- modern/12/78 | Futhark: Autotuned Thresholds | If small and large inputs have different winners, keep both and switch by size. Measure the threshold, keep it in one place with the command that measures it, and test on both sides of it.
 
 ## 7. Lock it in
 - modern/1/14 | Cloudflare Regex Outage | Give regular expressions a time limit or a linear-time engine. Stage config rollouts, and test that safeguards still exist.

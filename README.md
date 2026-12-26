@@ -13,10 +13,11 @@
 </p>
 
 <p align="center"><b>Make code as fast as it can get, without changing a single answer.</b><br>
-An Agent Skill for Claude Code, Codex, Gemini CLI, Cursor and other coding agents. Every speed-up has to race a slow, correct version of the code, and a judge decides what stays.</p>
+A prompt to paste, and an Agent Skill with a judge for when it has to be strict. For Claude Code, Codex, Gemini CLI, Cursor and other coding agents.</p>
 
 <p align="center">
   <a href="https://kajisho5.github.io/ultra-optimization/"><b>Website</b></a> ·
+  <a href="#just-paste-this"><b>Just paste this</b></a> ·
   <a href="#install"><b>Install</b></a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-judge">The judge</a> ·
@@ -33,6 +34,45 @@ An Agent Skill for Claude Code, Codex, Gemini CLI, Cursor and other coding agent
   <img alt="Written in Rust, no dependencies" src="https://img.shields.io/badge/written_in-Rust%2C_no_dependencies-111317.svg">
 </p>
 
+## Just paste this
+
+Nothing to install. It works with any AI that can run commands.
+
+**Faster:**
+
+```text
+Make this program as fast as you can, without changing a single answer.
+1. Keep the current code as the reference. It defines the right answer, exit code included.
+2. Measure where the time goes. Then write the fastest version you can think of.
+3. Compare it with the reference, byte for byte, on empty, single, damaged and random inputs and on
+   sizes around every boundary. Break a copy on purpose: if your comparison misses that, add inputs.
+4. Read https://raw.githubusercontent.com/kajisho5/ultra-optimization/main/skills/ultra-optimization/references/ideas.md
+   Pick three changes that fit this code and that you have not tried. Try each by itself.
+5. Try all cores and the build settings too.
+6. Run the old and the new version in turns, 7 times or more. Drop what is not clearly faster.
+7. Tell me how much faster it is, what you checked, and what you did not check.
+```
+
+**Smaller**, for files, apps and data:
+
+```text
+Make this as small as you can: <a file, an app, a data format>. What comes out must stay exactly the same.
+1. Write down the size now, and list what takes the space, largest first.
+2. Read "Smaller" in https://raw.githubusercontent.com/kajisho5/ultra-optimization/main/skills/ultra-optimization/references/ideas.md
+   Try what fits, one change at a time: leave out first, then arrange, then pack.
+3. After each change, unpack or run it and compare with the original, byte for byte. Also try empty,
+   tiny, random, already packed, damaged and cut-off inputs.
+4. Put size, packing time and unpacking time in one table, next to zstd, xz or brotli, on data
+   that you did not tune with. Drop what brings nothing.
+5. Tell me what it costs in time, what you checked, and what you did not check.
+```
+
+If your AI cannot open web pages, paste the text of [the list of ideas](skills/ultra-optimization/references/ideas.md) after the prompt. These prompts are new: they have not been measured against simply asking for faster code. [What we did measure](#does-the-skill-help) is further down.
+
+Install the skill as well if you want the same strict judge every time, build settings tried without spending tokens, CI that skips what passed, or if you do not want to paste anything.
+
+## One real race
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/race-dark.svg">
@@ -40,7 +80,7 @@ An Agent Skill for Claude Code, Codex, Gemini CLI, Cursor and other coding agent
   </picture>
 </p>
 
-One real race: compressing a 6.2 MB screen image with a zlib written in Rust. The output had to equal that of C zlib, byte for byte, in all 23 test cases. Each candidate adds one change to the winner before it. One stroke is 2 ms, and the thin strokes are the time that is gone.
+Compressing a 6.2 MB screen image with a zlib written in Rust. The output had to equal that of C zlib, byte for byte, in all 23 test cases. Each candidate adds one change to the winner before it. One stroke is 2 ms, and the thin strokes are the time that is gone.
 
 ## Why
 
@@ -89,6 +129,8 @@ Then say what is slow:
 
 > An agent wrote this fast parser. Can I trust it?
 
+> This app is a 200 MB download. Make it smaller.
+
 ## How it works
 
 | Step | What the agent does |
@@ -97,8 +139,8 @@ Then say what is slow:
 | 2. Set the rules | Writes down what must stay the same, such as bytes, rounding and exit codes, and what may change. |
 | 3. Keep a reference | Keeps a plain version that defines the right answer, and gets one more answer from an independent source, such as the original C library. |
 | 4. Test the judge | Collects edge cases, random inputs with a fixed seed and damaged inputs, and plants a mistake that has to be caught. |
-| 5. Skip work | Where the same input keeps coming back, tries a cache before tuning anything. In CI, skips the checks that already passed. |
-| 6. Race | Adds one change per candidate: better algorithms, order of work and data layouts first, then Rust for the hot part, fewer copies, SIMD, threads and compiler settings. A change that brought nothing gets one more try after the others are in. |
+| 5. Skip work | Takes out stages that nothing needs. Where the same input keeps coming back, tries a cache before tuning anything. In CI, skips the checks that already passed. |
+| 6. Race | Writes the fastest version it can think of and races it. Then lets the tool try every build setting by itself, and picks what it missed from the list of ideas. One change at a time. |
 | 7. Lock it in | Leaves the reference in the test suite and limits the speed as a ratio, not in milliseconds. So that the next agent does not tidy the speed away, it also leaves a comment, a line in your instructions for agents, and a pull request that lists what lost. |
 | 8. Report | Says what helped, what was dropped, on which machine, and what was not checked. |
 
@@ -213,9 +255,17 @@ That is from the tests of [VOLUND](https://github.com/kajisho5/volund), a framew
 
 It changes nothing in your project, and the output and the exit code of the command stay the same. It sees the compilers that are found through `PATH`, such as `rustc`, `cc`, `clang`, `swiftc` and `tsc`; `--tool` adds others. The time it adds was too small to see: the 174 tests took 268 s with it, and 248 s and 273 s without.
 
-## The library
+## What to try
 
-When the agent needs its next idea, it searches a library of 664 short entries: 250 on incident reports, papers, RFCs, design patterns, new languages and lessons from other crafts, and 414 classics from algorithms, mathematics, puzzles, Japanese crafts and the laws of software. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) shows the few that fit the current step, so the whole library never has to be read. You can search it in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
+**Your agent's own idea first.** Then two things that catch what it did not think of.
+
+**Settings, without an agent.** [`ultra sweep`](skills/ultra-optimization/tool/src/sweep.rs) builds and races every value of every setting by itself, one setting at a time, and keeps what wins: compiler flags, buffer sizes, thresholds, the number of threads. It costs no tokens.
+
+**A list of ideas.** [45 changes that make code faster, and lists for making things smaller, for cheaper arithmetic and for shorter code](skills/ultra-optimization/references/ideas.md), on one page. For three of them, there are [tested Rust files to connect](skills/ultra-optimization/parts), without `unsafe` or dependencies: finding close points, spreading work over all cores, and reading and writing numbers.
+
+**When it is stuck.** [`ultra next`](skills/ultra-optimization/tool/src/next.rs) measures the program, asks for a few facts, and hands out all 45 changes in rounds of six. The agent has to write each one or copy the line of code that shows why it cannot be made. This is thorough and costs many tokens. It is not the default, for [a reason](#does-the-skill-help).
+
+The 45 changes are drawn from 149 of the 664 entries in the library: incident reports, papers, RFCs, design patterns, new languages, and classics from algorithms, mathematics, puzzles and Japanese crafts. The other 515 cannot be tried as one change to the code, because they are about judging, failures, security or ways of working. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) searches all of them, in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
 
 ## Results
 
@@ -242,6 +292,20 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 
 **Two cheats.** These were planted on 26 December, with Rust 1.101. One program had memorized the answers to the five inputs in its race. It passed, and was called 154 times as fast as the reference. Three inputs it had not seen put it out. The other one read a few bytes past the end of its data. Every answer was right, in seven cases with 50 runs each, and it was 5.7 times as fast. Built with AddressSanitizer and entered in the same race, it stopped in six of the seven.
 
+<a name="does-the-skill-help"></a>
+**Does the skill help?** On small programs, we could not show that it does. On 26 December, agents with a small model made four short programs faster, once without the skill and once with a version of it:
+
+| Program | Without the skill | With it | How the agent worked with it |
+|---|--:|--:|---|
+| Counting close points | 129× | 185× | own idea first |
+| | | 116× | version 0.4.0, chose from the library |
+| | | 109× | took its changes from the tool |
+| Summing up a log | 34× | 41× | own idea in the end |
+| Game of life | 60× | 57× | own idea first |
+| Blurring a picture | 26× | 22× | took its changes from the tool |
+
+These are speeds against the original, one run each, so small differences mean nothing. Every answer was right, with and without the skill. With it, the agents used up to 42% more tokens. Letting the tool choose, which was the first plan for this version, ended slower both times, so it is now the last resort. The version that is described here, with the agent's own idea first and the list afterwards, has not been measured yet. Large programs, long sessions and larger models have not been tried either. [All runs, plans and mistakes](bench/0.5.0/README.md).
+
 **This tool, on itself.** Hashing decides how long `ultra ci` takes to see that nothing has changed. With the CPU's own SHA-256 instructions, a 64 MB file takes 45 ms instead of 243 (5.4×), and 20 MB take 21 instead of 94 (4.4×). All 14 answers matched Python's `hashlib`, and a planted mistake was caught. Measured on 26 December with Rust 1.101, on a virtual machine with two cores of an Intel Xeon at 2.3 GHz that was busy with another job.
 
 **This repository's CI.** A pull request that changes only the documentation used to run every check, which took 26 seconds on Linux and 51 or more on Windows. With `ultra ci`, it takes 12 and 18. A change to the tool itself still runs everything that depends on it, so it takes as long as before.
@@ -258,6 +322,7 @@ The tests run on x64 Linux, ARM macOS and x64 Windows. On the other three, the f
 
 - **Evidence, not proof.** The judge compares answers on the cases it is given. For small functions, the skill suggests a proof tool such as [Kani](https://github.com/model-checking/kani).
 - **Repeatable programs only.** If the output depends on the clock, on chance or on the network, that has to be fixed first.
+- **No judge for size yet.** `ultra race` compares answers, time and memory, not the size of files. For compression, it can check the way there and back; the sizes, the agent has to note itself.
 - **The relay is new.** Its steps have been tried out, but not how much speed a second or third session adds.
 - **Timings vary.** A busy or virtual machine blurs small gains. The judge then reports no difference rather than a lucky win.
 

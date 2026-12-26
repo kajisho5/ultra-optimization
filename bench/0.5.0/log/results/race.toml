@@ -1,0 +1,100 @@
+rounds = 5
+source = ["main.rs"]
+build = ["rustc", "-O", "--edition", "2021", "-o", "{dir}/main", "{dir}/main.rs"]
+
+[[entry]]
+name = "reference"
+cmd = ["{dir}/ref/main", "{in}", "{out}"]
+
+[[entry]]
+name = "broken"
+cmd = ["{dir}/broken/main", "{in}", "{out}"]
+broken = true
+
+[[case]]
+name = "empty"
+in = "cases/empty"
+time = false
+
+[[case]]
+name = "one"
+in = "cases/one"
+time = false
+
+[[case]]
+name = "two"
+in = "cases/two"
+time = false
+
+[[case]]
+name = "no_trailing_newline"
+in = "cases/no_trailing_newline"
+time = false
+
+[[case]]
+name = "crlf"
+in = "cases/crlf"
+time = false
+
+[[case]]
+name = "bare_cr_final"
+in = "cases/bare_cr_final"
+time = false
+
+[[case]]
+name = "blank_lines"
+in = "cases/blank_lines"
+time = false
+
+[[case]]
+name = "same_value"
+in = "cases/same_value"
+time = false
+
+[[case]]
+name = "case_merge"
+in = "cases/case_merge"
+time = false
+
+[[case]]
+name = "damaged_mix"
+in = "cases/damaged_mix"
+time = false
+
+[[case]]
+name = "wrap_sum"
+in = "cases/wrap_sum"
+time = false
+
+[[case]]
+name = "percentile_bounds"
+in = "cases/percentile_bounds"
+time = false
+
+[[case]]
+name = "unicode_names"
+in = "cases/unicode_names"
+time = false
+
+[[case]]
+name = "random_small"
+in = "cases/random_small"
+time = false
+
+[[case]]
+name = "random_medium"
+in = "cases/random_medium"
+time = false
+
+[[case]]
+name = "big_few_users"
+in = "cases/big_few_users"
+
+[[case]]
+name = "big_many_users"
+in = "cases/big_many_users"
+
+[[case]]
+name = "example"
+in = "cases/example"
+

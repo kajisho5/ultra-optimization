@@ -1,0 +1,209 @@
+source = ["main.rs"]
+build = ["rustc", "-O", "--edition", "2021", "-o", "{dir}/main", "{dir}/main.rs"]
+rounds = 5
+
+[[entry]]
+name = "reference"
+cmd = ["{dir}/ref/main", "{in}", "{out}"]
+
+[[entry]]
+name = "fast"
+cmd = ["./fast/main", "{in}", "{out}"]
+
+[[entry]]
+name = "threads"
+cmd = ["./threads/main", "{in}", "{out}"]
+
+[[entry]]
+name = "lean"
+cmd = ["./lean/main", "{in}", "{out}"]
+
+[[entry]]
+name = "lean-lto"
+cmd = ["./flags/main", "{in}", "{out}"]
+
+[[entry]]
+name = "broken"
+cmd = ["./broken/main", "{in}", "{out}"]
+broken = true
+
+[[case]]
+name = "empty"
+in = "cases/empty.txt"
+time = false
+
+[[case]]
+name = "one_dead"
+in = "cases/one_dead.txt"
+time = false
+
+[[case]]
+name = "one_alive"
+in = "cases/one_alive.txt"
+time = false
+
+[[case]]
+name = "two_items"
+in = "cases/two_items.txt"
+time = false
+
+[[case]]
+name = "two_cells"
+in = "cases/two_cells.txt"
+time = false
+
+[[case]]
+name = "blank_lines"
+in = "cases/blank_lines.txt"
+time = false
+
+[[case]]
+name = "blank_one"
+in = "cases/blank_one.txt"
+time = false
+
+[[case]]
+name = "w2h2"
+in = "cases/w2h2.txt"
+time = false
+
+[[case]]
+name = "w3h1"
+in = "cases/w3h1.txt"
+time = false
+
+[[case]]
+name = "w1h5"
+in = "cases/w1h5.txt"
+time = false
+
+[[case]]
+name = "blinker3"
+in = "cases/blinker3.txt"
+time = false
+
+[[case]]
+name = "w3h3_rand"
+in = "cases/w3h3_rand.txt"
+time = false
+
+[[case]]
+name = "w4h3_rand"
+in = "cases/w4h3_rand.txt"
+time = false
+
+[[case]]
+name = "w3h4_rand"
+in = "cases/w3h4_rand.txt"
+time = false
+
+[[case]]
+name = "w2h9_rand"
+in = "cases/w2h9_rand.txt"
+time = false
+
+[[case]]
+name = "w63x3"
+in = "cases/w63x3.txt"
+time = false
+
+[[case]]
+name = "w64x3"
+in = "cases/w64x3.txt"
+time = false
+
+[[case]]
+name = "w65x3"
+in = "cases/w65x3.txt"
+time = false
+
+[[case]]
+name = "w63x63"
+in = "cases/w63x63.txt"
+time = false
+
+[[case]]
+name = "w64x64"
+in = "cases/w64x64.txt"
+time = false
+
+[[case]]
+name = "w65x65"
+in = "cases/w65x65.txt"
+time = false
+
+[[case]]
+name = "w127x20"
+in = "cases/w127x20.txt"
+time = false
+
+[[case]]
+name = "w128x20"
+in = "cases/w128x20.txt"
+time = false
+
+[[case]]
+name = "w129x20"
+in = "cases/w129x20.txt"
+time = false
+
+[[case]]
+name = "w4x200"
+in = "cases/w4x200.txt"
+time = false
+
+[[case]]
+name = "w200x4"
+in = "cases/w200x4.txt"
+time = false
+
+[[case]]
+name = "all_alive70"
+in = "cases/all_alive70.txt"
+time = false
+
+[[case]]
+name = "all_dead70"
+in = "cases/all_dead70.txt"
+time = false
+
+[[case]]
+name = "ragged"
+in = "cases/ragged.txt"
+time = false
+
+[[case]]
+name = "unicode_cr"
+in = "cases/unicode_cr.txt"
+time = false
+
+[[case]]
+name = "damaged"
+in = "cases/damaged.txt"
+time = false
+
+[[case]]
+name = "wrap_glider16"
+in = "cases/wrap_glider16.txt"
+time = false
+
+[[case]]
+name = "big_rand500x700"
+in = "cases/big_rand500x700.txt"
+
+[[case]]
+name = "big_wide3000x40"
+in = "cases/big_wide3000x40.txt"
+
+[[case]]
+name = "big_tall40x3000"
+in = "cases/big_tall40x3000.txt"
+
+[[case]]
+name = "big_ragged"
+in = "cases/big_ragged.txt"
+
+[[case]]
+name = "example"
+in = "example.bin"
+

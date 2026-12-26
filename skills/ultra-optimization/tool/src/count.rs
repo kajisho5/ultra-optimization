@@ -271,7 +271,7 @@ fn tree(folder: &Path, only: Option<&str>) -> std::io::Result<String> {
     }
     Ok(hex(sha256(all.as_bytes())?))
 }
-fn hex(hash: [u8; 32]) -> String {
+pub fn hex(hash: [u8; 32]) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 

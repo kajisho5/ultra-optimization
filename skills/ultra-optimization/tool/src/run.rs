@@ -30,6 +30,8 @@ pub struct Outcome {
     pub seconds: f64,
     /// MB。測れない OS では None
     pub memory: Option<f64>,
+    /// 使った CPU 時間（秒）。測れない OS では None
+    pub cpu: Option<f64>,
     /// 標準エラー出力の 1 行目
     pub error: Option<String>,
 }
@@ -102,14 +104,14 @@ pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, 
     };
     let seconds = start.elapsed().as_secs_f64();
 
-    let Some((status, memory)) = end else {
-        return Outcome { answer: Answer::TimeUp, seconds, memory: None, error: Some(format!("stopped after {} s", timeout.unwrap_or_default())) };
+    let Some((status, (memory, cpu))) = end else {
+        return Outcome { answer: Answer::TimeUp, seconds, memory: None, cpu: None, error: Some(format!("stopped after {} s", timeout.unwrap_or_default())) };
     };
     let mut error = vec![];
     let _ = File::open(&stderr).and_then(|f| f.take(300).read_to_end(&mut error));
     let error = String::from_utf8_lossy(&error).trim().lines().next().map(String::from);
     let body = digest(&answered(scratch));
-    Outcome { answer: Answer::Done { code: code(status), body }, seconds, memory, error }
+    Outcome { answer: Answer::Done { code: code(status), body }, seconds, memory, cpu, error }
 }
 
 /// 答えの入ったファイル
@@ -150,11 +152,11 @@ pub fn obeys(law: &Law, input: Option<&Path>, reference: &Path, base: &Path, scr
 }
 
 /// `limit` 秒まで待つ。過ぎたら止めて、None を返す
-fn within(mut child: Child, limit: f64) -> Option<(ExitStatus, Option<f64>)> {
+fn within(mut child: Child, limit: f64) -> Option<(ExitStatus, memory::Used)> {
     let end = Instant::now() + Duration::try_from_secs_f64(limit).unwrap_or_default();
     loop {
         if let Ok(Some(status)) = child.try_wait() {
-            return Some((status, None));
+            return Some((status, (None, None)));
         }
         if Instant::now() >= end {
             let _ = child.kill();
@@ -172,6 +174,8 @@ pub mod memory {
     use std::os::unix::process::ExitStatusExt;
     use std::process::{Child, ExitStatus};
 
+    /// 最大メモリ（MB）と、CPU 時間（秒）
+    pub type Used = (Option<f64>, Option<f64>);
     /// struct rusage。初めの 2 つ（CPU 時間）が long 4 つ分で、その次が最大メモリ。後ろは、OS ごとの違いに備えて広く取る
     type Usage = [c_long; 64];
     const PEAK: usize = 4;
@@ -186,17 +190,23 @@ pub mod memory {
         usage[PEAK] as f64 / if cfg!(target_vendor = "apple") { 1024.0 * 1024.0 } else { 1024.0 }
     }
 
-    /// 終わるまで待ち、そのプロセスだけの最大メモリ（MB）も受け取る
-    pub fn wait(mut child: Child) -> (ExitStatus, Option<f64>) {
+    /// ユーザーとシステムの合計。マイクロ秒は、macOS では 32 ビットで、残りの 32 ビットは詰め物
+    fn seconds(usage: &Usage) -> f64 {
+        let part = |at: usize| usage[at] as f64 + (usage[at + 1] & 0xffff_ffff) as f64 / 1e6;
+        part(0) + part(2)
+    }
+
+    /// 終わるまで待ち、そのプロセスだけの最大メモリと CPU 時間も受け取る
+    pub fn wait(mut child: Child) -> (ExitStatus, Used) {
         let (mut status, mut usage) = (0, [0; 64]);
         loop {
             // SAFETY: 書き込む先は、どちらもこの関数の変数で、struct rusage より大きい。待つのは、自分が作った子だけ
             let got = unsafe { wait4(child.id() as c_int, &mut status, 0, &mut usage) };
             if got == child.id() as c_int {
-                return (ExitStatus::from_raw(status), Some(mb(&usage)));
+                return (ExitStatus::from_raw(status), (Some(mb(&usage)), Some(seconds(&usage))));
             }
             if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
-                return (child.wait().unwrap_or(ExitStatus::from_raw(-1)), None);
+                return (child.wait().unwrap_or(ExitStatus::from_raw(-1)), (None, None));
             }
         }
     }
@@ -213,8 +223,9 @@ pub mod memory {
 pub mod memory {
     use std::process::{Child, ExitStatus};
 
-    pub fn wait(mut child: Child) -> (ExitStatus, Option<f64>) {
-        (child.wait().unwrap_or_else(|e| crate::misuse(&format!("cannot wait for the candidate ({e})"))), None)
+    pub type Used = (Option<f64>, Option<f64>);
+    pub fn wait(mut child: Child) -> (ExitStatus, Used) {
+        (child.wait().unwrap_or_else(|e| crate::misuse(&format!("cannot wait for the candidate ({e})"))), (None, None))
     }
     pub fn floor() -> f64 {
         0.0

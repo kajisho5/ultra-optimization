@@ -1,0 +1,62 @@
+(fact)	yes	long	1.000	one run takes 294.5 ms, and there are 2 cores
+(fact)	no	waits	1.000	294.2 ms of CPU time in 294.5 ms
+(fact)	no	interpreted	1.000	it is compiled Rust
+(fact)	no	small-io	1.000	it reads the file once and writes it once
+(fact)	no	same-run	1.000	the input is read once
+(fact)	no	same-step	1.000	each window sum is new
+(fact)	no	searches	1.000	no loop searches a collection
+(fact)	yes	pairs	1.000	each pixel loops over a 17 by 17 window, so the work grows with pixels times window size
+(fact)	no	sorts	1.000	nothing is sorted
+(fact)	no	text	1.000	only a fixed 8-byte header is read
+(fact)	no	choices	1.000	nothing searches possibilities
+(fact)	no	inexact	1.000	the answer is an exact integer average rounded down
+(fact)	no	large	1.000	the example is about 0.33 MB of pixels, below an L2 cache
+(fact)	yes	pointers	1.000	the picture is a Vec of Vec of u8
+(fact)	no	allocates	1.000	allocations happen once per pass, not inside the loop
+(fact)	yes	ranges	1.000	each pixel sums a neighbourhood window
+(fact)	yes	stages	1.000	two blur passes plus transposing in and out
+(fact)	no	few-inputs	1.000	pixel values have 256 possible values and the window sums are large
+precompute	given	moves/1-precompute	1.000	from .
+one-pass	given	moves/1-one-pass	1.000	from .
+threads	given	moves/1-threads	1.000	from .
+prune-pairs	given	moves/1-prune-pairs	1.000	from .
+library	given	moves/1-library	1.000	from .
+reduce-first	given	moves/1-reduce-first	1.000	from .
+precompute	none	moves/1-precompute	1.000	The change would precompute the window counts once. Each window is summed once per pass, and the counts are one integer comparison each, so the saving is below the noise. Not applied. 
+prune-pairs	none	moves/1-prune-pairs	1.000	near.rs sorts points into cells for a scattered set of points. This picture is a fixed full grid where every pixel has a neighbour in every direction, so no pair can be skipped. Not applied. 
+library	none	moves/1-library	1.000	The program may use only the standard library, so no faster crate can be connected. Not applied. 
+reduce-first	none	moves/1-reduce-first	1.000	There is no filter or join that drops items before the window sums; every pixel is an output. Not applied. 
+threads	slower	moves/1-threads	0.728	18 lines changed
+one-pass	faster	moves/1-one-pass	14.657	41 lines changed
+early-exit	given	moves/2-early-exit	1.000	from moves/1-one-pass
+drop-work	given	moves/2-drop-work	1.000	from moves/1-one-pass
+filter-cheap	given	moves/2-filter-cheap	1.000	from moves/1-one-pass
+log-steps	given	moves/2-log-steps	1.000	from moves/1-one-pass
+transform	given	moves/2-transform	1.000	from moves/1-one-pass
+loop-order	given	moves/2-loop-order	1.000	from moves/1-one-pass
+early-exit	none	moves/2-early-exit	1.000	Every output pixel is the average of a full window, so each answer depends on every value in its window. No early stop is certain. Not applied. 
+drop-work	none	moves/2-drop-work	1.000	Every stage feeds the output: both blur passes and the copies into and out of the picture. Removing any of them changes the result. Not applied. 
+filter-cheap	none	moves/2-filter-cheap	1.000	There is no expensive test to put in front. Each pixel is one division of two integers, already cheaper than any test. Not applied. 
+log-steps	none	moves/2-log-steps	1.000	The window sums already move by one add and one subtract per pixel, which is linear and cannot be regrouped further. Not applied. 
+transform	none	moves/2-transform	1.000	The blur is already a sliding running total, which is the cheap form of the window sum. A Fourier or logarithm form would not be exact for integers. Not applied. 
+loop-order	faster	moves/2-loop-order	1.096	22 lines changed
+fuse-passes	given	moves/3-fuse-passes	1.000	from moves/2-loop-order
+flat-layout	given	moves/3-flat-layout	1.000	from moves/2-loop-order
+bounds-checks	given	moves/3-bounds-checks	1.000	from moves/2-loop-order
+fast-path	given	moves/3-fast-path	1.000	from moves/2-loop-order
+size-switch	given	moves/3-size-switch	1.000	from moves/2-loop-order
+whole-words	given	moves/3-whole-words	1.000	from moves/2-loop-order
+fuse-passes	none	moves/3-fuse-passes	1.000	The second pass needs the finished first pass inside its window, so the passes can only be merged with a ring of rows. The whole picture is about 0.3 MB, which mostly fits in cache, so the saving was not measured and is expected to be small. Not applied. 
+bounds-checks	none	moves/3-bounds-checks	1.000	The flat layout candidate removes the nested Vec indexing that carried most of these checks. Applying this to the nested layout alone would be replaced by that candidate. Not applied. 
+fast-path	none	moves/3-fast-path	1.000	No kind of input makes up a fifth of the data in the example, and the window sums have no shortcut for flat or sorted pictures that gives the same answer in general. Not applied. 
+size-switch	none	moves/3-size-switch	1.000	The judge times only large inputs, and the sliding version is faster on each of them. There is no slow size that needs another way. Not applied. 
+whole-words	none	moves/3-whole-words	1.000	The hot loop adds u32 window sums per pixel. Packing bytes into machine words would need carry handling per lane and gives no exact saving on this data that was measured. Not applied. 
+flat-layout	faster	moves/3-flat-layout	1.602	35 lines changed
+branchless	given	moves/4-branchless	1.000	from moves/3-flat-layout
+specialize	given	moves/4-specialize	1.000	from moves/3-flat-layout
+simd	given	moves/4-simd	1.000	from moves/3-flat-layout
+contention	given	moves/4-contention	1.000	from moves/3-flat-layout
+branchless	none	moves/4-branchless	1.000	The branches are taken only in the first and last 8 lines or columns of a picture, so they are predicted well and a select would add work on every pixel. Not applied. 
+specialize	none	moves/4-specialize	1.000	The edge tests depend on the position, not on a choice that stays the same for the whole run, and they cost little next to the sums. Not applied. 
+contention	none	moves/4-contention	1.000	Threads were raced in round 1 and were slower at these sizes, because starting them costs more than the work. There are no shared counters or locks. Not applied. 
+simd	no difference	moves/4-simd	0.999	6 lines changed
