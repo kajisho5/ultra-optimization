@@ -94,3 +94,23 @@ The tool now measures what it can, puts changes that cut the amount of work firs
 `log`, times the original (big1001 / big1002), all answers right: A 33.6x / 34.6x with 128,169 tokens, D 37.9x / 43.8x with 181,833 (1.42 times as many). By the numbers this is a pass. **By the method it is not**: the agent wrote a race.toml whose reference ran `{dir}/ref/main` while the build made `{dir}/main`, so the whole first round raced copies of the original and nothing was faster. The tool did not notice. The agent did, dropped the rounds, and used ideas of its own.
 
 Changed because of this: before the first round, `ultra next` builds a copy of the source in an empty folder and refuses if the program that `cmd` runs is not there afterwards. `blur` runs with that. `log` is not run again.
+
+### `blur`, and the verdict
+
+`blur`, times the original (big1001 / big1002), all answers right: A 25.3x / 26.1x with 150,698 tokens, D 21.6x / 21.4x with 179,235 (1.19 times as many). **Not passed: D is about 16% slower.** One run each, and at 3 to 4 ms a good part is startup.
+
+By the method it worked for the first time. The agent went through all four rounds until the tool said done, and raced nothing of its own. Three changes were kept (one pass, loop order, flat arrays).
+
+What A found and D did not:
+
+- Two threads. D raced them in the first round, where they were slower (0.73x), and the tool does not bring back what was slower, even after everything around it has changed.
+- Multiplying instead of dividing. That is not among the 44 changes.
+
+And 17 of the 22 changes handed out were answered with a none.txt, some of them with a guess ("expected to be small") instead of something seen. The tool only checks that there is a reason.
+
+| Task | Speed, D against A | Tokens, D against A | Passed |
+|---|--:|--:|---|
+| `log` | 1.20x | 1.42x | by the numbers, not by the method |
+| `blur` | 0.84x | 1.19x | no |
+
+One of two: by the plan, no release without asking.
