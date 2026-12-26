@@ -156,3 +156,7 @@ Speed against the run without the skill on the same task. One run each, so diffe
 - The idea behind 0.5.0, that an agent does better when the tool chooses, is not supported. Both runs that took their changes from the tool ended slower. The three with an idea of their own did not do worse than 6% below.
 - Every answer was right in every run, without the skill too. On programs this small, the judge found nothing that the agents had not found themselves.
 - Not tested: large programs, long sessions, other models, a person's own code.
+
+## What was released
+
+By the plan, `sweep` and the parts were left. 0.5.0 contains them, and turns the order around: the agent's own version first, then the settings, then one page of ideas to fill the gaps, and `ultra next` only when stuck. The runs above suggest that order, but no run has tested it. The prompts at the top of the README are not measured either.

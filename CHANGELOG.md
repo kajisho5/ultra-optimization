@@ -2,12 +2,15 @@
 
 ## 0.5.0
 
-- **The tool decides what to try.** Before, the agent picked one to three ideas from the library. Now `ultra next` measures the reference and hands out 45 changes, six at a time, those that cut the amount of work first. The agent writes each in a folder of its own, and the race decides.
-- **Three tested parts.** Finding close points, spreading work over all cores, and reading and writing numbers come as Rust files to connect, without `unsafe` or dependencies.
+- **Just paste this.** The README starts with two prompts that work without installing anything: one to make a program faster, one to make files, apps and data smaller.
+- **Smaller.** The skill now also covers compression and size: leave out, arrange, pack, know the limit. The judge does not measure file sizes yet.
+- **One page of ideas.** `references/ideas.md` holds 45 changes for speed, drawn from the library, and a list for size. The agent writes its own best version first and reads the list afterwards.
+- **A much shorter skill.** `SKILL.md` went from 16 to 7 KB. The steps in full are in `references/steps.md`.
 - **Settings without an agent.** `ultra sweep` builds and races every value of every `[[knob]]` in `race.toml` by itself, and keeps what wins.
-- **All 664 sources sorted.** 149 of them can be tried as a change to the code and are behind those changes. The other 515 are about judging, failures, security and ways of working.
+- **Three tested parts.** Finding close points, spreading work over all cores, and reading and writing numbers come as Rust files to connect, without `unsafe` or dependencies.
+- **For when it is stuck.** `ultra next` measures the reference and hands out all 45 changes in rounds of six. The agent writes each, and the race decides.
+- **A comparison that the skill did not win.** On four small programs, agents with the skill were 0.84 to 1.44 times as fast as agents without it, and used 2 to 42% more tokens. See `bench/0.5.0`.
 - **Four entries moved.** The ideas from zerolang, Koka, Halide and Futhark stood under "when to stop" in 0.4.0.
-- **A comparison** with agents that do not use the skill, the failed first design included. The plan was fixed before each run. See `bench/0.5.0`.
 
 `race.toml` and `ci.toml` files from before work unchanged.
 

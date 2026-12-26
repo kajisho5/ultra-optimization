@@ -636,6 +636,18 @@ mod tests {
         }
     }
 
+    /// 人とエージェントが読む ideas.md に、同じ手が同じ言葉で全部ある
+    #[test]
+    fn the_list_to_read_is_complete() {
+        let ideas = include_str!("../../references/ideas.md");
+        for m in moves() {
+            let act = m.act.split(" Without the part").next().unwrap();
+            assert!(ideas.contains(&format!("- **{}.** {act}", m.title)), "{}", m.id);
+        }
+        let faster = ideas.split("\n## Smaller").next().unwrap();
+        assert_eq!(faster.matches("\n- **").count(), moves().len());
+    }
+
     #[test]
     fn facts_need_reasons() {
         let known = super::facts();
