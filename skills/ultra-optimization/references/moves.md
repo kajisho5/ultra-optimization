@@ -25,9 +25,11 @@ Facts, needed once before the first round. A "no" rules out every change that ne
 - fact ranges: Does it repeat one operation many times, or add up or combine over ranges, windows or neighbourhoods?
 - fact stages: Is there more than one pass or stage over the data?
 - fact few-inputs: Does a computation in the hot loop have few possible inputs (such as one or two bytes)?
+- fact divides: Does the hot loop divide, take remainders, roots or powers, or call functions like sin or exp?
 - fact long: Does one run take longer than 1 ms, and is there more than one core?
 
 ## library | Use a well-known fast library
+- outside: yes
 - kind: 1
 - numbers: 5 4 1
 - do: Replace the hot part with the fastest established library for this job, and race it.
@@ -423,6 +425,15 @@ Facts, needed once before the first round. A "no" rules out every change that ne
 - skip when: The program reads and writes hardly any numbers as text.
 - proof: The count of numbers read and written, or a profile.
 - needs: text
+
+## cheaper-steps | Cheaper operations for the same result
+- kind: 4
+- hit: divides
+- numbers: 3 3 1
+- do: Replace divisions, remainders, roots, powers and float conversions in the hot loop with a multiplication, a shift, an addition from the step before, or a comparison of squares. Prove or test that the result is the same for every input that can occur.
+- skip when: The hot loop only adds, compares and copies.
+- proof: The operations in the hot loop.
+- needs: divides
 
 ## Not moves
 

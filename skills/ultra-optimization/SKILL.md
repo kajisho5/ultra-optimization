@@ -1,6 +1,6 @@
 ---
 name: ultra-optimization
-description: Make a program as fast and light as it can get without changing a single answer. A slow, correct reference races every candidate, and a bundled judge (ultra) decides what stays. Also covers safe caches, CI that skips what already passed, threads, SIMD, PGO, parallel agents, relays of fresh sessions, tested parts to connect instead of writing them again, and an ordered list of 44 changes, drawn from 664 classic and modern sources, that the tool hands out in rounds. Use when asked to speed up, optimize or cut memory, when code, CI, builds or tests are slow, to add a cache, to port a hot loop to Rust, to make agents compete, when tuning has hit a plateau, or to check whether fast code written by an AI can be trusted. Any language. 「速くして」「重い」「最適化して」「メモリを減らして」「キャッシュを入れたい」「CIやビルドやテストが遅い」「通ったものは飛ばしたい」「Rustに移植して速くしたい」「並列化して」「AIに競わせて」「頭打ちになった」「一晩かけて限界まで」「古典から型を引いて」. Not for ordinary features or refactoring, nor for optimizing SEO, ads, prose or skills.
+description: Make a program as fast and light as it can get without changing a single answer. A slow, correct reference races every candidate, and a bundled judge (ultra) decides what stays. Also covers safe caches, CI that skips what already passed, threads, SIMD, PGO, parallel agents, relays of fresh sessions, tested parts to connect instead of writing them again, and an ordered list of 45 changes, drawn from 664 classic and modern sources, that the tool hands out in rounds. Use when asked to speed up, optimize or cut memory, when code, CI, builds or tests are slow, to add a cache, to port a hot loop to Rust, to make agents compete, when tuning has hit a plateau, or to check whether fast code written by an AI can be trusted. Any language. 「速くして」「重い」「最適化して」「メモリを減らして」「キャッシュを入れたい」「CIやビルドやテストが遅い」「通ったものは飛ばしたい」「Rustに移植して速くしたい」「並列化して」「AIに競わせて」「頭打ちになった」「一晩かけて限界まで」「古典から型を引いて」. Not for ordinary features or refactoring, nor for optimizing SEO, ads, prose or skills.
 license: MIT
 compatibility: Needs a shell (sh). The bundled tool is downloaded from GitHub, or built with Rust 1.89 or later where that is not possible. No libraries.
 metadata:
@@ -56,7 +56,7 @@ Put them in a comment at the top of the reference. Every candidate has to follow
 - **More than one right answer** (images, approximations): list what every right answer has to obey, such as "the total stays the same" or "the error is at most 0.01". The judge checks these as laws. Read [references/laws.md](references/laws.md) first.
 - **The loophole**: think of one absurd answer that a lazy implementation could return while still following the rules. If you find one, tighten the rules, and enter that lazy implementation with `broken = true`.
 
-If you feel like loosening a rule to let a candidate pass, stop and ask the person.
+Before you loosen a rule to let a candidate pass, ask the person.
 
 ## 3. Prepare the reference
 
@@ -132,7 +132,7 @@ ultra next race.toml --judge            # builds and races the round, records it
 
 1. A round is up to six folders, `moves/1-threads` and so on, each with a copy of the best so far and one change to make. Write **all of them**, each exactly that change and nothing else. If you see something better, leave it: it has its own turn.
 2. Where a tested part (`near.rs`, `threads.rs`, `numbers.rs`) lies in the folder, read its first lines and connect it.
-3. If a change does not apply, leave the code alone and write the reason, and what in the code or in a measurement shows it, into `none.txt` in that folder. "Unlikely to help" is not a reason.
+3. If a change cannot be made here, leave the code alone and write why into `none.txt` in that folder, with a line copied from the code that shows it. "Will not gain much" is no reason: make it, and the race tells.
 4. Do not time anything yourself. `--judge` does it.
 
 The fastest becomes the base of the next round, and the others that won come up again on top of it. Go on until it says done, the target is reached, or the limit you set in step 1 is used up. A round that raced and found no winner is the end; `--all` goes on to the last change, which costs much more. Then the best is in the folder it names. For a program that has to stay one file, put a part inside `mod near { ... }`.
@@ -142,8 +142,8 @@ Before you write threads without the part, read [references/parallel.md](referen
 What to do with a verdict:
 
 - Disqualified: drop it or fix it. Do not take it, however fast it is.
-- No difference: drop it. `ultra next` brings it back once by itself if something else wins later.
-- Slower in just one case: if the size decides, keep both and switch at a threshold you measured. Otherwise go back to the rules, decide which case matters more, and write that in the report.
+- No difference, or slower: drop it. `ultra next` brings it back once if something else wins later.
+- Slower in one case: if the size decides, keep both and switch at a threshold you measured. Otherwise go back to the rules, decide which case matters more, and write that in the report.
 - Before you name a winner: add it to `race.toml` as an entry, make new inputs with seeds you have not used, and run `--check` again. An implementation that has just memorized the answers to the inputs it knows passes the same inputs however often you run them.
 
 When you have a winner, take out each change you kept, one at a time, and if that makes no difference, delete it to keep the code short.

@@ -219,7 +219,7 @@ An agent that may choose tries the few ideas it likes. What it passed over leave
 
 **Settings, without an agent.** [`ultra sweep`](skills/ultra-optimization/tool/src/sweep.rs) builds and races every value of every setting by itself, one setting at a time, and keeps what wins: compiler flags, buffer sizes, thresholds, the number of threads. It costs no tokens.
 
-**Changes to the code, a round at a time.** [`ultra next`](skills/ultra-optimization/tool/src/next.rs) measures the reference and asks for a few facts about it, each "no" with a reason. That rules out what cannot apply. Then it hands out six of 44 changes, those that cut the amount of work first, and does not show the rest. Each gets a folder with a copy of the best so far. The agent writes all six, and the race decides which one the next round builds on.
+**Changes to the code, a round at a time.** [`ultra next`](skills/ultra-optimization/tool/src/next.rs) measures the reference and asks for a few facts about it, each "no" with a reason. That rules out what cannot apply. Then it hands out six of 45 changes, those that cut the amount of work first, and does not show the rest. Each gets a folder with a copy of the best so far. The agent writes all six, and the race decides which one the next round builds on.
 
 ```sh
 ultra sweep race.toml                    # settings, no agent needed
@@ -230,8 +230,8 @@ ultra next race.toml --report            # what won, what lost, what was not tri
 ```
 
 - **Tested parts instead of new code.** Finding close points, spreading work over all cores, and reading and writing numbers come as [three small Rust files](skills/ultra-optimization/parts), without `unsafe` or dependencies. The agent only connects them.
-- **Nothing left out quietly.** A folder without a change, or without a reason why it does not apply, stops the round.
-- **Another chance.** What was faster but not the fastest comes up again on top of the winner.
+- **Nothing left out quietly.** A folder without a change stops the round, unless the agent copies the line of code that shows why it cannot be made. A guess about the gain is refused.
+- **Another chance.** What was faster but not the fastest comes up again on top of the winner, and what did not help gets one more try at the end, because the code around it has changed.
 - **An end.** A round that brings nothing is the last one, and the report names what was not tried. `--all` goes on to the last change, and costs far more tokens.
 - **It learns, on your computer only.** What won before moves forward. The record holds the name of the change and the result, nothing about your code, and is not sent anywhere.
 

@@ -33,11 +33,12 @@ source = ["Cargo.toml", "Cargo.lock", "src"], build = ["cargo", "build", "--rele
 cmd = ["{dir}/target/release/name", ...].
 
 Each change gets a folder with a copy of the best so far. Make that one change there, and nothing else. If it does not
-apply, leave the code alone and write why, and what shows it, into none.txt in that folder. A change that comes with a
+apply, leave the code alone and write why into none.txt in that folder, with a line copied from the code that shows it.
+A guess about the gain is refused: only the race can tell. A change that comes with a
 part has a tested piece of code in its folder (Rust only).
 
 The fastest one is the best from then on. The others that were faster come up again on top of it, so do those that were
-wrong, once. Those that made no difference get one more try at the very end, if something else has won since. A round without a winner is the end,
+wrong, once. Those that did not help get one more try at the very end, if something else has won since. A round without a winner is the end,
 unless most of it did not apply.
 
 The record is written beside race.toml, as race.moves. How often each change won, on this computer, is kept in
@@ -65,6 +66,8 @@ struct Move {
     /// この事実があれば、先に試す
     hit: &'static str,
     part: &'static str,
+    /// 当てはまらない理由が、コードの外にありうる（使ってよいライブラリの決まりなど）
+    outside: bool,
     #[cfg(test)]
     from: Vec<&'static str>,
 }
@@ -86,6 +89,7 @@ fn moves() -> Vec<Move> {
             needs: line("needs"),
             hit: line("hit"),
             part: line("part"),
+            outside: line("outside") == "yes",
             #[cfg(test)]
             from: line("from").split(' ').filter(|w| !w.is_empty()).collect(),
         }
@@ -193,7 +197,7 @@ enum Turn {
     /// 今の 1 位の上で、もう一度試す
     Again,
     Fresh,
-    /// 差が出なかった後に、ほかが勝った。新しいものを全部試した後で、もう一度
+    /// 速くならなかった後に、ほかが勝った。新しいものを全部試した後で、もう一度
     Late,
     Closed,
 }
@@ -204,11 +208,13 @@ fn turn(m: &Move, steps: &[Step]) -> Turn {
     let mine: Vec<usize> = (0..steps.len()).filter(|&i| steps[i].id == m.id && steps[i].word != "given").collect();
     let Some(&last) = mine.last() else { return Turn::Fresh };
     let once = mine.iter().filter(|&&i| steps[i].word == steps[last].word).count() == 1;
+    let again = mine.iter().filter(|&&i| ["no difference", "slower", "mixed"].contains(&&*steps[i].word)).count() == 1;
     let won_since = steps[last..].iter().any(|s| s.word == "faster" && s.id != m.id);
     match &*steps[last].word {
         "later" => Turn::Again,
         "wrong" if once => Turn::Again,
-        "no difference" if once && won_since => Turn::Late,
+        // 2 つのコアに分ける変更のように、周りが変わると効きはじめるものがある
+        "no difference" | "slower" | "mixed" if again && won_since => Turn::Late,
         _ => Turn::Closed,
     }
 }
@@ -251,6 +257,23 @@ fn rust(all: &[(PathBuf, Vec<u8>)]) -> Option<&Path> {
     let mut code = all.iter().map(|(path, _)| path).filter(|p| p.extension().is_some_and(|e| e == "rs"));
     let first = code.clone().find(|p| p.ends_with("main.rs") || p.ends_with("lib.rs")).or_else(|| code.next())?;
     first.parent()
+}
+/// 「当てはまらない」の理由に足りないもの。効き目の予想は、理由にならない。コードの 1 行を写してあれば、見て書いたと分かる
+fn weak(why: &str, code: &[(PathBuf, Vec<u8>)], outside: bool) -> Option<String> {
+    let low = why.to_lowercase();
+    if low.split_whitespace().collect::<String>().chars().count() < 15 {
+        return Some("none.txt has to say why, and copy a line of the code that shows it".into());
+    }
+    let words = |text: &str| text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let said = format!(" {} ", words(&low));
+    if let Some(guess) = ["expected to", "probably", "likely", "unlikely", "perhaps", "presumably", "not measured", "below the noise", "saving is small", "gain is small"].iter().find(|g| said.contains(&format!(" {g} "))) {
+        return Some(format!("\"{guess}\" is a guess about the gain. If the change can be made, make it, and the race will tell"));
+    }
+    // 空白の違いは見ない。短すぎる行（かっこだけなど）は、写しても何も示さない
+    let flat = |text: &str| text.split_whitespace().collect::<String>();
+    let all = flat(why);
+    let quoted = code.iter().flat_map(|(_, text)| String::from_utf8_lossy(text).lines().map(flat).collect::<Vec<_>>()).any(|line| line.len() >= 12 && all.contains(&line));
+    (!quoted && !outside).then(|| "copy the line of the code that shows it into none.txt, as it is".into())
 }
 /// 元にない行が、いくつあるか
 fn changed(old: &[(PathBuf, Vec<u8>)], new: &[(PathBuf, Vec<u8>)]) -> usize {
@@ -370,8 +393,8 @@ impl Work {
             let mut left: Vec<&Move> = queue(&self.all, &self.steps, &self.lines);
             let count = left.len();
             if dry && !go_on {
-                // 間違えたものの直しだけは、終わる前に済ませる
-                left.retain(|m| turn(m, &self.steps) == Turn::Again);
+                // 間違えたものの直しと、周りが変わったものの再挑戦は、終わる前に済ませる
+                left.retain(|m| turn(m, &self.steps) != Turn::Fresh);
             }
             if left.is_empty() {
                 say!("Done: {}. The best is {}", if count == 0 { "everything was tried".into() } else { format!("round {last} brought nothing. Not tried: {}", many(count, "change")) }, self.name(best(&self.steps)));
@@ -396,7 +419,7 @@ impl Work {
                 say!("  before: {} in {}{}", if old.word == "later" { "faster" } else { &old.word }, old.entry, if old.note.is_empty() { String::new() } else { format!(" ({})", old.note) });
             }
         }
-        say!("\nIf one does not apply, leave its code alone and write why, and what shows it, into none.txt in its folder.");
+        say!("\nIf one does not apply, leave its code alone and write why into none.txt in its folder, with a line copied from the code that shows it. \"It will not gain much\" is no reason.");
         say!("Do not time anything yourself. When all are written: ultra next {} --judge", self.path);
         0
     }
@@ -419,8 +442,9 @@ impl Work {
             let folder = self.conf.base.join(&step.entry);
             let text = code(&step.entry);
             if let Ok(why) = fs::read_to_string(folder.join("none.txt")) {
-                if why.split_whitespace().collect::<String>().chars().count() < 15 {
-                    missing.push(format!("{}: none.txt has to say why, and what shows it", step.entry));
+                let outside = self.all.iter().any(|m| m.id == step.id && m.outside);
+                if let Some(lack) = weak(&why, &text, outside) {
+                    missing.push(format!("{}: {lack}", step.entry));
                 }
                 new.push(Step::new(&step.id, "none", &step.entry, &why));
             } else if text == old {
@@ -670,7 +694,7 @@ mod tests {
         assert!(turn(a, &steps) == Turn::Closed && turn(b, &steps) == Turn::Again && turn(c, &steps) == Turn::Again);
         steps.push(step(name(c), "faster"));
         assert!(turn(a, &steps) == Turn::Late && turn(c, &steps) == Turn::Closed);
-        steps.extend([step(name(a), "no difference"), step(name(b), "wrong"), step("other", "faster")]);
+        steps.extend([step(name(a), "slower"), step(name(b), "wrong"), step("other", "faster")]);
         assert!(turn(a, &steps) == Turn::Closed && turn(b, &steps) == Turn::Closed);
     }
 
@@ -682,6 +706,16 @@ mod tests {
         let first = queue(&all, &[], "")[0].id;
         assert!(place(first, &format!("{first}\tno difference\n").repeat(9)) > 0);
         assert!(place("transform", &"transform\tlater\n".repeat(200)) < place("transform", ""));
+    }
+
+    #[test]
+    fn reasons_need_the_code() {
+        let code = [("main.rs".into(), b"fn main() {\n    let total: u64 = numbers.iter().sum();\n}\n".to_vec())];
+        let weak = |why: &str, outside| super::weak(why, &code, outside).is_some();
+        assert!(!weak("There is one pass only: `let total: u64  = numbers.iter().sum();`", false));
+        assert!(weak("There is one pass only, see the loop in main", false) && !weak("Only the standard library may be used", true));
+        assert!(weak("let total: u64 = numbers.iter().sum(); so the gain is expected to be nothing", false));
+        assert!(weak("no", true) && weak("fn main() { is all there is, no loop", false));
     }
 
     #[test]

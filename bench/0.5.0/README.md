@@ -114,3 +114,20 @@ And 17 of the 22 changes handed out were answered with a none.txt, some of them 
 | `blur` | 0.84x | 1.19x | no |
 
 One of two: by the plan, no release without asking.
+
+## The third plan (fixed before the task was known)
+
+Three things are changed after `blur`: what was slower gets another try once something else has won, "cheaper operations for the same result" is a change of its own, and a none.txt has to copy the line of code that shows it, without guesses about the gain.
+
+One new task, once without the skill (A) and once with it (E). Same model, prompts and limits. So that the maker does not pick a task that suits the skill, the first hexadecimal digit of the hash of the commit that adds this text, modulo 6, picks it:
+
+0. `words`: the 100 most frequent words of a text with their counts, sorted by count, then by word
+1. `matrix`: the product of two square matrices of whole numbers from a text file, modulo 1,000,003
+2. `lines`: the length of the longest common subsequence of the lines of the two halves of a file
+3. `life`: 100 steps of the game of life on a grid whose edges are connected
+4. `primes`: for each number in a file, its smallest prime factor, and the count of different ones at the end
+5. `route`: the cheapest way from the top left to the bottom right of a grid of costs, with the path
+
+The original is written from this one line, plainly, before the skill is touched again. If a tool bug is found after this commit, it is written down here.
+
+Passed if every answer is right on inputs the agents have not seen, E is not more than 3% slower than A, and E uses at most 1.5 times the tokens. Passed: release. Not passed: only `sweep` and the parts are left to talk about.

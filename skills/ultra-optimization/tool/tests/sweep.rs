@@ -68,7 +68,7 @@ fn next() {
     let entrant = entrant.display();
     fs::write(at.join("4096.bin"), [7; 4096]).unwrap();
     fs::create_dir(at.join("src")).unwrap();
-    fs::write(at.join("src/main.rs"), "slow\n").unwrap();
+    fs::write(at.join("src/main.rs"), "slow\nslow and steady\n").unwrap();
     let top = format!("rounds = 4\nsource = ['src']\nbuild = ['{entrant}', 'build', '{{dir}}/src/main.rs']\n[[entry]]\nname = 'it'\ncmd = ['{entrant}', '@{{dir}}/src/main.rs', '{{in}}', '{{out}}']\n");
     let broken = format!("[[entry]]\nname = 'fake'\ncmd = ['{entrant}', 'broken', '{{in}}', '{{out}}']\nbroken = true\n");
     let cases = "[[case]]\nname = \"a\"\nin = \"a.bin\"\n[[case]]\nname = \"4096\"\nin = \"4096.bin\"\ntime = false\n";
@@ -111,8 +111,8 @@ fn next() {
     let (code, out) = next(&["--judge"]);
     assert!(code == 1 && out.matches("nothing has changed yet").count() == 6, "{out}");
     let rest: Vec<&str> = folders.iter().copied().filter(|f| *f != "1-numbers").collect();
-    write("1-numbers", "src/main.rs", "right\nnumbers");
-    write(rest[0], "src/main.rs", "big\nfaster too");
+    write("1-numbers", "src/main.rs", "right\nnumbers in a long row");
+    write(rest[0], "src/main.rs", "big\nfaster too, by far");
     write(rest[1], "src/main.rs", "cheats\n");
     write(rest[2], "src/main.rs", "no build\n");
     write(rest[3], "src/main.rs", "cheats\n");
@@ -120,7 +120,7 @@ fn next() {
     let (code, out) = next(&["--judge"]);
     assert!(code == 1 && out.contains("the same code as in") && out.contains("none.txt has to say why"), "{out}");
     write(rest[3], "src/main.rs", "slow\nanother way to be slow");
-    write(rest[4], "none.txt", "the program searches nothing, see main.rs");
+    write(rest[4], "none.txt", "the whole program is one word, so nothing is searched: slow and steady");
     let (code, out) = next(&["--judge"]);
     assert!(code == 0 && out.contains("the best now") && out.contains("wrong, does not build") && out.contains("wrong, 4096: wrong answer") && out.contains("does not apply") && out.contains(": no difference"), "{out}");
     let fast = |out: &str| out.lines().find_map(|l| l.trim().split_once(": ").filter(|(_, more)| more.contains("the best now"))).map(|(name, _)| name.to_string()).unwrap();
@@ -133,18 +133,19 @@ fn next() {
 
     // 当てはまらないと書くだけでは終わらない
     for id in &second {
-        write(&format!("2-{id}"), "none.txt", "it brings nothing on top of this one");
+        write(&format!("2-{id}"), "none.txt", "it has no loop to change: faster too, by far / numbers in a long row");
     }
     let (code, out) = next(&["--judge"]);
     assert!(code == 0 && out.contains("Round 3, 6 changes"), "{out}");
-    // 競わせても勝ちのないまとまりで終わる。ただし、間違えたものは直してから。--all なら続ける
+    // 競わせても勝ちのないまとまりで終わる。ただし、間違えたものの直しと、前に差が出なかったものの再挑戦の後で。--all なら続ける
     let third: Vec<&str> = out.lines().filter_map(|l| l.strip_prefix("moves/3-")).map(|l| l.split_once(": ").unwrap().0).collect();
     for (i, id) in third.iter().enumerate() {
         write(&format!("3-{id}"), "src/main.rs", &if i == 0 { "no build".into() } else { format!("slow\n{id}") });
     }
     let (code, out) = next(&["--judge"]);
-    assert!(code == 0 && out.contains(": slower") && out.contains("Round 4, 1 change.") && out.contains(&format!("moves/4-{}: ", third[0])), "{out}");
+    assert!(code == 0 && out.contains(": slower") && out.contains("Round 4, 2 changes.") && out.contains(&format!("moves/4{}: ", &rest[3][1..])) && out.contains(&format!("moves/4-{}: ", third[0])), "{out}");
     write(&format!("4-{}", third[0]), "src/main.rs", "slow\nnow it builds");
+    write(&format!("4{}", &rest[3][1..]), "src/main.rs", "slow\nstill slow, for the second time");
     let (code, out) = next(&["--judge"]);
     assert!(code == 3 && out.contains("round 4 brought nothing") && out.contains("--all"), "{out}");
     assert_eq!(next(&[]).0, 3);
@@ -154,7 +155,7 @@ fn next() {
     assert!(code == 0 && out.contains("Round 5, "), "{out}");
     // 手元の傾向には、手の名前と結果だけが残る
     let past = fs::read_to_string(at.join("past.tsv")).unwrap();
-    assert!(past.lines().count() == 16 && past.lines().all(|l| l.split('\t').count() == 2) && !past.contains("main"), "{past}");
+    assert!(past.lines().count() == 17 && past.lines().all(|l| l.split('\t').count() == 2) && !past.contains("main"), "{past}");
 
     // 設定の誤り
     fs::write(at.join("race.toml"), format!("[[entry]]\nname = 'it'\ncmd = ['x']\n{cases}")).unwrap();
