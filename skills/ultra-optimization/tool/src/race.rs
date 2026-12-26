@@ -3,8 +3,8 @@
 use crate::card;
 use crate::conf::{self, Case, Conf, Entry};
 use crate::judge::{judge, median};
-use crate::run::{Answer, Outcome, Scratch, Way, digest, memory, run};
-use crate::{flag, misuse, no_more_options, number, option, quiet, say};
+use crate::run::{Answer, Outcome, Scratch, Way, answered, digest, memory, obeys, run};
+use crate::{flag, many as count, misuse, no_more_options, number, option, quiet, say};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs::{self, File, FileTimes, OpenOptions};
@@ -47,6 +47,15 @@ race.toml:
   time = false           # for answers only, not for timing (default true)
   want = "cases/empty.want"   # optional: the right answer, from somewhere other than the reference
 
+When more than one answer is right (images, approximations), say what every answer has to obey:
+  compare = false        # at the top: do not compare bytes with the reference, go by the laws alone
+  [[law]]
+  name = "error against the slow answer"
+  cmd = ["./law-error", "{ref}", "{out}"]   # {in}, {out} (the answer) and {ref} (the reference's answer)
+  max = 0.01             # optional: the number in the last line of its output must not be larger
+A law ends with 0 if the answer obeys it and with 1 if not. The reference has to obey every law too. Without compare,
+an entry that is broken on purpose is required. The same candidate must still give the same answer every time.
+
 For a candidate with a cache, put {cache} in cmd. It gets an empty folder and has to answer correctly
   the first time / the second time with the same input / after the input changed but its size and time did not /
   with its stored data cut short / with its stored data damaged.
@@ -62,14 +71,9 @@ Several ultra processes on one machine check answers side by side, but take turn
 Without {out}, standard output is the answer. The exit code is part of the answer too.
 Paths are relative to the folder that holds race.toml.
 
-The red card names no entry, case or file, and is not sent anywhere.
+The red card needs a gain of at least 10 ms that is larger than the wobble of the reference. It names no entry, case or file, and is not sent anywhere.
 
 Exit codes: 0 all correct / 1 a candidate was wrong, or the judge is too lenient / 2 bad settings"#;
-
-/// `1 case`、`3 cases`
-fn count(n: usize, what: &str) -> String {
-    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
-}
 
 fn wrong_setting(message: &str) -> ! {
     misuse(&format!("bad settings: {message}"))
@@ -91,6 +95,12 @@ struct Checked {
     fixed: Vec<Option<f64>>,
     /// ケースごとの、参照実装の答え
     wants: Vec<Answer>,
+    /// 候補ごと、ケースごとの、計測中も変わってはいけない答え
+    mine: Vec<Vec<Answer>>,
+    /// 性質ごと、候補ごと、ケースごとの数字
+    marks: Vec<Vec<Vec<Option<f64>>>>,
+    /// 性質ごとに、わざと壊した実装を見つけたか
+    caught: Vec<bool>,
 }
 
 impl Judge {
@@ -128,8 +138,14 @@ impl Judge {
         fs::copy(input, &source)?;
         writable(&source)?;
         let (mut bad, mut first, mut differs) = (vec![], None, false);
+        let fresh = Scratch::new();
         let mut same = |what: &str, warm: bool| {
-            let want = self.run(&self.conf.entries[0], Some(&source), self.timeout, self.way(true)).answer;
+            // 参照実装と同じ答えとは限らないときは、キャッシュなしで走らせた自分の答えと比べる
+            let want = if self.conf.compare {
+                self.run(&self.conf.entries[0], Some(&source), self.timeout, self.way(true)).answer
+            } else {
+                run(entry, Some(&source), &self.conf.base, &fresh, self.timeout, self.way(false)).answer
+            };
             let got = self.run(entry, Some(&source), self.timeout, self.way(warm));
             differs |= *first.get_or_insert(want) != want;
             if got.answer != want {
@@ -162,6 +178,20 @@ impl Judge {
         Ok((bad, differs))
     }
 
+    /// 直前に走らせた候補の答えが、性質を守っているか。破った性質を返す
+    fn breaks(&self, i: usize, input: Option<&Path>, marks: &mut [Vec<Vec<Option<f64>>>]) -> Vec<(usize, String)> {
+        let mut bad = vec![];
+        for (n, law) in self.conf.laws.iter().enumerate() {
+            let (kept, number) = obeys(law, input, &self.scratch.at("reference"), &self.conf.base, &self.scratch, self.timeout);
+            *marks[n][i].last_mut().expect("ケースごとに足してある") = number;
+            if !kept {
+                let over = number.zip(law.max).filter(|(number, max)| number > max || number.is_nan());
+                bad.push((n, format!("breaks the law \"{}\"{}", law.name, over.map_or(String::new(), |(number, max)| format!(" ({number} > {max})")))));
+            }
+        }
+        bad
+    }
+
     /// 全候補に全部のケースを解かせる
     fn check(&self) -> Checked {
         let entries = &self.conf.entries;
@@ -169,6 +199,9 @@ impl Judge {
         let mut fixed: Vec<Option<f64>> = vec![None; entries.len()];
         let mut told = vec![false; entries.len()];
         let mut wants = vec![];
+        let mut mine = vec![vec![]; entries.len()];
+        let mut marks = vec![vec![vec![]; entries.len()]; self.conf.laws.len()];
+        let mut caught = vec![false; self.conf.laws.len()];
         for case in &self.conf.cases {
             let input = case.input.as_deref();
             let mut keep = |i: usize, seconds: f64| {
@@ -179,6 +212,15 @@ impl Judge {
             let twin = self.run(&entries[0], input, self.timeout, self.way(false));
             keep(0, twin.seconds);
             wants.push(twin.answer);
+            mine[0].push(twin.answer);
+            marks.iter_mut().flatten().for_each(|row| row.push(None));
+            // 途中で落ちるのが正しいケースでは、答えがないので、性質は調べない
+            let lawful = !self.conf.laws.is_empty() && matches!(twin.answer, Answer::Done { code: 0, .. });
+            if lawful {
+                let kept = fs::copy(answered(&self.scratch), self.scratch.at("reference"));
+                kept.unwrap_or_else(|e| misuse(&format!("cannot keep the reference's answer ({e})")));
+                wrong[0].extend(self.breaks(0, input, &mut marks).into_iter().map(|(_, why)| format!("{}: {why}", case.name)));
+            }
             if let Some(want) = &case.want
                 && twin.answer != (Answer::Done { code: 0, body: digest(want) })
             {
@@ -189,7 +231,20 @@ impl Judge {
                 let way = if entry.spreads() { Way { warm: false, threads: 1 } } else { self.way(false) };
                 let got = self.run(entry, input, self.timeout, way);
                 keep(i, got.seconds);
-                if got.answer != twin.answer {
+                mine[i].push(got.answer);
+                let same = if self.conf.compare { got.answer == twin.answer } else { got.answer.code() == twin.answer.code() };
+                // 参照実装とまったく同じ答えなら、性質も同じ
+                if lawful && got.answer.code() == "0" && got.answer != twin.answer {
+                    let bad = self.breaks(i, input, &mut marks);
+                    if entry.broken {
+                        bad.iter().for_each(|(n, _)| caught[*n] = true);
+                    }
+                    if same && !bad.is_empty() {
+                        wrong[i].extend(bad.into_iter().map(|(_, why)| format!("{}: {why}", case.name)));
+                        continue;
+                    }
+                }
+                if !same {
                     let (code, right) = (got.answer.code(), twin.answer.code());
                     let why = if code == right { "wrong answer".into() } else { format!("wrong exit code ({code})") };
                     wrong[i].push(format!("{}: {why}{}", case.name, tail(&got)));
@@ -200,7 +255,7 @@ impl Judge {
                     continue;
                 }
                 if (entry.spreads() || self.repeat.is_some())
-                    && let Some(why) = self.steady(entry, input, twin.answer)
+                    && let Some(why) = self.steady(entry, input, got.answer)
                 {
                     wrong[i].push(format!("{}: {why}", case.name));
                     continue;
@@ -217,7 +272,7 @@ impl Judge {
                 wrong[i].push("no case changes the reference's answer when its input changes, so a stale result would go unnoticed".into());
             }
         }
-        Checked { wrong, fixed, wants }
+        Checked { wrong, fixed, wants, mine, marks, caught }
     }
 }
 
@@ -347,7 +402,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let all = Judge { conf, scratch: Scratch::new(), timeout, repeat, cores };
     let turn = quiet::wait(false);
-    let Checked { wrong, fixed, wants } = all.check();
+    let Checked { wrong, fixed, wants, mine, marks, caught } = all.check();
     drop(turn);
     let entries = &all.conf.entries;
     let mut failed = false;
@@ -364,6 +419,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
     if !entries.iter().any(|e| e.broken) {
         say!("  note: no entry is broken on purpose (broken = true), so nobody knows how strict this judge is");
     }
+    laws(&all.conf, &marks, &caught);
     if card && wrong[0].is_empty() {
         red_card(&all, &wrong, &wants, rounds);
     }
@@ -374,7 +430,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
         };
         let cpu = cpu();
         let turn = quiet::wait(true);
-        let (results, changed) = race(&all, &racers, rival, rounds, fixed[rival], &wants, &cpu);
+        let (results, changed) = race(&all, &racers, rival, rounds, fixed[rival], &mine, &cpu);
         drop(turn);
         for (&i, why) in racers.iter().filter_map(|i| Some((i, changed.get(i)?))) {
             failed = true;
@@ -395,10 +451,29 @@ pub fn main(mut args: Vec<String>) -> u8 {
     u8::from(failed)
 }
 
+/// 性質ごとに、候補とケースの数字を並べる。何も見つけていない性質は、そう知らせる
+fn laws(conf: &Conf, marks: &[Vec<Vec<Option<f64>>>], caught: &[bool]) {
+    for ((law, rows), caught) in conf.laws.iter().zip(marks).zip(caught) {
+        if let Some(max) = law.max {
+            say!("  {} (at most {max})", law.name);
+            for (entry, row) in conf.entries.iter().zip(rows) {
+                let cells: Vec<String> = conf.cases.iter().zip(row).filter_map(|(case, number)| Some(format!("{} {}", case.name, (*number)?))).collect();
+                if !cells.is_empty() {
+                    say!("    {:<16} {}", entry.name, cells.join(", "));
+                }
+            }
+        }
+        if !caught && conf.entries.iter().any(|e| e.broken) {
+            say!("  note: the law \"{}\" caught no broken entry, so nobody knows whether it finds anything", law.name);
+        }
+    }
+}
+
 /// 参照実装より速いのに答えを間違えた候補があれば、いちばん速いものの絵を書く。
 ///
 /// 速さは、参照実装と同じ終わり方をしたケースだけで測る。途中で落ちたものは、速くても数えない。
-/// 比べるケースは、参照実装がいちばん長くかかったもの
+/// 比べるケースは、参照実装がいちばん長くかかったもの。縮んだ時間が、参照実装そのもののばらつきより小さければ、
+/// 偶然かもしれないので書かない。10 ミリ秒も縮まないときも同じ（起動だけの短い処理は、混んだ機械で何倍にも揺れる）
 fn red_card(all: &Judge, wrong: &[Vec<String>], wants: &[Answer], rounds: usize) {
     let (entries, cases) = (&all.conf.entries, &all.conf.cases);
     let _turn = quiet::wait(true);
@@ -411,17 +486,20 @@ fn red_card(all: &Judge, wrong: &[Vec<String>], wants: &[Answer], rounds: usize)
             if one(entry).answer.code() != want.code() {
                 continue;
             }
-            let (mut theirs, mut ratios) = (vec![], vec![]);
+            let (mut theirs, mut ours, mut ratios) = (vec![], vec![], vec![]);
             for round in 0..rounds {
                 // 先に走るほうを、交互に替える
                 let (reference, got) = if round % 2 == 0 { (one(&entries[0]), one(entry)) } else { let got = one(entry); (one(&entries[0]), got) };
                 theirs.push(reference.seconds);
+                ours.push(got.seconds);
                 ratios.push(reference.seconds / got.seconds);
             }
             let (gain, verdict) = judge(&mut ratios, all.conf.min_gain);
             let long = median(&theirs);
+            let (least, most) = theirs.iter().fold((f64::MAX, 0.0_f64), |(a, b), &t| (a.min(t), b.max(t)));
+            let clear = verdict == "faster" && long - median(&ours) > (most - least).max(0.01);
             if longest.is_none_or(|(old, _)| long > old) {
-                longest = Some((long, if verdict == "faster" { gain } else { 0.0 }));
+                longest = Some((long, if clear { gain } else { 0.0 }));
             }
         }
         if let Some((_, gain)) = longest.filter(|(_, gain)| *gain >= 1.1 && failed > 0)
@@ -443,7 +521,7 @@ fn red_card(all: &Judge, wrong: &[Vec<String>], wants: &[Answer], rounds: usize)
 type Changed = HashMap<usize, String>;
 
 /// 交互に走らせて、表に出す。記録用の 1 行ずつの JSON と、計測中に答えが変わった候補を返す
-fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Option<f64>, wants: &[Answer], cpu: &str) -> (Vec<String>, Changed) {
+fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Option<f64>, mine: &[Vec<Answer>], cpu: &str) -> (Vec<String>, Changed) {
     let entries = &all.conf.entries;
     say!("\nSpeed (median of {rounds} rounds, against {}, {cpu}, {} threads)", entries[rival].name, all.cores);
     let floor = memory::floor() * 1.05;
@@ -462,7 +540,7 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
         let notes: Vec<String> = notes.into_iter().filter(|(is, _)| *is).map(|(_, note)| note).collect();
         if notes.is_empty() { entries[i].name.clone() } else { format!("{} ({})", entries[i].name, notes.join(", ")) }
     };
-    for (case, want) in all.conf.cases.iter().zip(wants).filter(|(case, _)| case.time) {
+    for (at, case) in all.conf.cases.iter().enumerate().filter(|(_, case)| case.time) {
         let mut times: HashMap<(usize, Way), Vec<f64>> = HashMap::new();
         let mut peaks: HashMap<(usize, Way), f64> = HashMap::new();
         for &i in racers {
@@ -472,7 +550,7 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
             let order: Vec<usize> = if round % 2 == 0 { racers.to_vec() } else { racers.iter().rev().copied().collect() };
             for lane in order.into_iter().flat_map(|i| lanes.iter().filter(move |lane| lane.0 == i)) {
                 let got = all.run(&entries[lane.0], case.input.as_deref(), None, lane.1);
-                if got.answer != *want {
+                if got.answer != mine[lane.0][at] {
                     let place = || format!("{}: the answer of {} changed in timing round {}{}", case.name, label(lane.0, lane.1), round + 1, tail(&got));
                     changed.entry(lane.0).or_insert_with(place);
                 }

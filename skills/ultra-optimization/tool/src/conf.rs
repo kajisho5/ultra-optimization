@@ -32,7 +32,17 @@ pub struct Case {
     pub want: Option<PathBuf>,
     pub time: bool,
 }
+/// 答えが守るべき性質。`cmd` は、終了コード 0 で合格、1 で失格
+pub struct Law {
+    pub name: String,
+    pub cmd: Vec<String>,
+    /// 最後の行に出た数字の上限
+    pub max: Option<f64>,
+}
 pub struct Conf {
+    /// 偽なら、参照実装とのバイトの比較をせず、`laws` だけで決める
+    pub compare: bool,
+    pub laws: Vec<Law>,
     pub base: PathBuf,
     pub rounds: usize,
     pub min_gain: f64,
@@ -240,20 +250,35 @@ pub fn read(path: &Path, kinds: &[&str]) -> Result<(PathBuf, Vec<Vec<Table>>), S
 }
 
 pub fn load(path: &Path) -> Result<Conf, String> {
-    let (base, all) = read(path, &["entry", "case"])?;
-    let [top, entries, cases] = &all[..] else { unreachable!("表は 2 種類") };
+    let (base, all) = read(path, &["entry", "case", "law"])?;
+    let [top, entries, cases, laws] = &all[..] else { unreachable!("表は 3 種類") };
     if entries.is_empty() || yes(&entries[0], "broken", false)? {
         return Err("the first [[entry]] must be the reference".into());
     }
     if cases.is_empty() {
         return Err("there is no [[case]]".into());
     }
-    let (entry_names, case_names) = (names("entry", entries)?, names("case", cases)?);
+    let (entry_names, case_names, law_names) = (names("entry", entries)?, names("case", cases)?, names("law", laws)?);
+    let compare = yes(&top[0], "compare", true)?;
+    if !compare && laws.is_empty() {
+        return Err("compare = false needs at least one [[law]], or nothing checks the answers".into());
+    }
+    if !compare && !entries.iter().any(|t| matches!(get(t, "broken"), Some(Value::Yes(true)))) {
+        return Err("compare = false needs an entry that is broken on purpose (broken = true), or nobody knows whether the laws catch anything".into());
+    }
 
-    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, base, entries: vec![], cases: vec![] };
+    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, compare, laws: vec![], base, entries: vec![], cases: vec![] };
     for (table, name) in entries.iter().zip(entry_names) {
         let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("cmd of {name}"))?;
         out.entries.push(Entry { broken: yes(table, "broken", false)?, name, cmd });
+    }
+    for (table, name) in laws.iter().zip(law_names) {
+        let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("cmd of {name}"))?;
+        let max = get(table, "max").map(|_| number(table, "max", 0.0)).transpose()?;
+        if max.is_some_and(|max| !max.is_finite()) {
+            return Err(format!("max of {name} must be a finite number"));
+        }
+        out.laws.push(Law { name, cmd, max });
     }
     for (table, name) in cases.iter().zip(case_names) {
         let file = |key: &str| {

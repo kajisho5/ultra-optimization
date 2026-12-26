@@ -1,4 +1,4 @@
-//! 古典と現代の一次資料（references/classics.md と modern.md、合計 635 項目）から、使える型を引く。
+//! 古典と現代の一次資料（references/classics.md と modern.md、合計 664 項目）から、使える型を引く。
 //! 資料は、ビルドのときに実行ファイルへ埋め込む。どこで動かしても引ける
 
 use std::collections::HashMap;
@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use crate::{flag, misuse, no_more_options, number, say};
 
 const HELP: &str = "\
-Find a pattern to use among 635 classic and modern sources.
+Find a pattern to use among 664 classic and modern sources.
 
   ultra lookup --step 1 2 3 4           patterns that help at these steps of the skill
   ultra lookup cache invalidation       sources that contain the words, best match first (English or Japanese)

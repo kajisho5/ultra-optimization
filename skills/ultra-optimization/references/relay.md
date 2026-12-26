@@ -49,7 +49,7 @@ ultra race race-all.toml --against lap-1 --only lap-2 --log race.jsonl
 - Do not read the runner's report. Both "it got faster" and "this is the limit" are decided by the judge.
 - If it is correct and faster, make the lap one commit, and it is the new best. If it is disqualified or makes no difference, go on to the next lap with the old best.
 
-With Claude Code, the surest way is to run `claude -p "<what to tell the runner>"` in `../lap-2`. Subagents also start without the conversation (except `fork`, which inherits it), but they do get the parent repository's CLAUDE.md and its list of recent commits ([documentation](https://code.claude.com/docs/en/sub-agents)).
+The surest way is a new process, started in `../lap-2`: `claude -p "<what to tell the runner>"`, `codex exec "…"`, `gemini -p "…"` or `opencode run "…"`. In Claude Code, subagents also start without the conversation (except `fork`, which inherits it), but they do get the parent repository's CLAUDE.md and its list of recent commits ([documentation](https://code.claude.com/docs/en/sub-agents)).
 
 ## Inputs the runner does not see
 

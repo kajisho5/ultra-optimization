@@ -6,7 +6,7 @@
 </p>
 
 <p align="center"><b>答えを1つも変えずに、プログラムを限界まで速くする。</b><br>
-Claude Code などのコーディングエージェントで使う Agent Skill です。速くしたコードは全部、遅くても正しいコードと競わせ、残すかどうかは判定ツールが決めます。</p>
+Claude Code、Codex、Gemini CLI、Cursor などのコーディングエージェントで使う Agent Skill です。速くしたコードは全部、遅くても正しいコードと競わせ、残すかどうかは判定ツールが決めます。</p>
 
 <p align="center"><a href="README.md">English</a></p>
 
@@ -34,6 +34,8 @@ AI に「速くして」と頼むと、速いコードはすぐ出てきます�
 npx skills add kajisho5/ultra-optimization
 ```
 
+使っているエージェントを選ぶと、それぞれの決まった場所に入ります。Codex CLI・Gemini CLI・opencode では、スキルとして認識されることまで確かめました。実際の高速化に使ったのは、まだ Claude だけです。Codex は標準で通信を止めているので、判定ツールを落とす前に許可を聞かれます。
+
 Claude のアプリでは、[最新のリリース](https://github.com/kajisho5/ultra-optimization/releases/latest)の `ultra-optimization.skill` を、スキルの管理画面から追加します。
 
 Rust は要りません。初めて使うときに、エージェントが付属の判定ツール（約1.5MB）をリリースから落とし、SHA-256 を確かめて `~/.local/share/ultra-optimization` に置きます。管理者の権限は使いません。落とせないときだけ、Rust でソースから作ります。
@@ -56,8 +58,9 @@ Rust は要りません。初めて使うときに、エージェントが付属
 |---|---|
 | `ultra race race.toml` | 全部の候補の答えを比べてから、速さとメモリを測る |
 | `ultra race race.toml --card` | 速いのに答えが違う候補が出たら、レッドカードの絵を1枚書く |
+| `ultra count -- cargo test` | ビルドや試験の間に、同じコンパイルが何回走ったかを数える |
 | `ultra ci ci.toml` | 前に通った検査を飛ばし、変わったものと落ちたものだけを走らせる |
-| `ultra lookup 語 語` | 古典と現代の資料635項目から、使える型を探す。日本語でも引ける |
+| `ultra lookup 語 語` | 古典と現代の資料664項目から、使える型を探す。日本語でも引ける |
 
 コマンドの表示と、資料の題・1行の説明は英語です。資料の本文（`ultra lookup --full 番号`）は日本語です。
 

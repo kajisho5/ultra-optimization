@@ -25,6 +25,8 @@ git worktree add ../work-v3 -b ultra/v3 <commit of the current best>
 
 With Claude Code's Agent, `isolation: worktree` separates them too. But it starts from the default branch, not from where the parent is ([documentation](https://code.claude.com/docs/en/sub-agents)). Have the agent run `git switch -c ultra/v3 <commit of the current best>` first.
 
+Other agents: open one session per folder, for example with `codex exec`, `gemini -p` or `opencode run` started inside it. The folders and branches above work the same.
+
 Waiting in line works among agents that share the temporary folder (`TMPDIR`) on the same machine. Do not compare numbers measured in another container or on another machine.
 
 ## What to tell each agent

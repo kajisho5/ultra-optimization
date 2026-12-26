@@ -1,6 +1,6 @@
 //! 候補を 1 回走らせて、答え・時間・最大メモリを測る
 
-use crate::conf::Entry;
+use crate::conf::{Entry, Law};
 use crate::hash::sha256;
 use crate::misuse;
 use crate::quiet::{HELD, code};
@@ -108,8 +108,45 @@ pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, 
     let mut error = vec![];
     let _ = File::open(&stderr).and_then(|f| f.take(300).read_to_end(&mut error));
     let error = String::from_utf8_lossy(&error).trim().lines().next().map(String::from);
-    let body = digest(if out.is_file() { &out } else { &stdout });
+    let body = digest(&answered(scratch));
     Outcome { answer: Answer::Done { code: code(status), body }, seconds, memory, error }
+}
+
+/// 答えの入ったファイル
+pub fn answered(scratch: &Scratch) -> PathBuf {
+    let out = scratch.at("out");
+    if out.is_file() { out } else { scratch.at("stdout") }
+}
+
+/// 直前に走らせた候補の答えが、性質を守っているか。`(守ったか, 最後の行の数字)`。調べるプログラム自身の故障は、設定の誤りとして止める
+pub fn obeys(law: &Law, input: Option<&Path>, reference: &Path, base: &Path, scratch: &Scratch, timeout: Option<f64>) -> (bool, Option<f64>) {
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    let (input, out, reference) = (input.map_or(String::new(), text), text(&answered(scratch)), text(reference));
+    let cmd: Vec<String> = law.cmd.iter().map(|part| part.replace("{in}", &input).replace("{out}", &out).replace("{ref}", &reference)).collect();
+    let bad = |what: String| -> ! { misuse(&format!("bad settings: law {}: {what}", law.name)) };
+    let (stdout, stderr) = (scratch.at("law-stdout"), scratch.at("law-stderr"));
+    let file = |path: &Path| File::create(path).unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", path.display())));
+    let mut command = Command::new(program(base, &cmd[0]));
+    command.args(&cmd[1..]).current_dir(base).env(HELD, "1").stdin(Stdio::null()).stdout(file(&stdout)).stderr(file(&stderr));
+    let child = command.spawn().unwrap_or_else(|e| bad(format!("cannot start {} ({e})", cmd[0])));
+    let end = match timeout {
+        Some(limit) => within(child, limit),
+        None => Some(memory::wait(child)),
+    };
+    let Some((status, _)) = end else { bad(format!("still running after {} s", timeout.unwrap_or_default())) };
+    let said = |path: &Path| fs::read(path).map_or(String::new(), |bytes| String::from_utf8_lossy(&bytes).trim().to_string());
+    let kept = match code(status) {
+        0 => true,
+        1 => false,
+        other => bad(format!("ended with {other}, but only 0 (kept) and 1 (broken) are answers  {}", said(&stderr).lines().next().unwrap_or_default())),
+    };
+    let Some(max) = law.max else { return (kept, None) };
+    let said = said(&stdout);
+    let Some(number) = said.lines().last().and_then(|line| line.trim().parse::<f64>().ok()) else {
+        bad("has a max, so its last line of output must be a number".into())
+    };
+    // 数でないもの（NaN）は、上限より小さいとは言えないので、失格になる
+    (kept && number <= max, Some(number))
 }
 
 /// `limit` 秒まで待つ。過ぎたら止めて、None を返す

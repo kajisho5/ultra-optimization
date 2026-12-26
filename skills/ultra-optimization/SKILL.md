@@ -1,10 +1,10 @@
 ---
 name: ultra-optimization
-description: Make a program as fast and light as it can get without changing a single answer. A slow, correct reference races every candidate, and a bundled judge (ultra) decides what stays. Also covers safe caches, CI that skips what already passed, threads, SIMD, PGO, parallel agents, relays of fresh sessions, and a library of 635 classic and modern sources to find the next idea. Use when asked to speed up, optimize or cut memory, when code, CI, builds or tests are slow, to add a cache, to port a hot loop to Rust, to make agents compete, when tuning has hit a plateau, or to check whether fast code written by an AI can be trusted. Any language. 「速くして」「重い」「最適化して」「メモリを減らして」「キャッシュを入れたい」「CIやビルドやテストが遅い」「通ったものは飛ばしたい」「Rustに移植して速くしたい」「並列化して」「AIに競わせて」「頭打ちになった」「一晩かけて限界まで」「古典から型を引いて」. Not for ordinary features or refactoring, nor for optimizing SEO, ads, prose or skills.
+description: Make a program as fast and light as it can get without changing a single answer. A slow, correct reference races every candidate, and a bundled judge (ultra) decides what stays. Also covers safe caches, CI that skips what already passed, threads, SIMD, PGO, parallel agents, relays of fresh sessions, and a library of 664 classic and modern sources to find the next idea. Use when asked to speed up, optimize or cut memory, when code, CI, builds or tests are slow, to add a cache, to port a hot loop to Rust, to make agents compete, when tuning has hit a plateau, or to check whether fast code written by an AI can be trusted. Any language. 「速くして」「重い」「最適化して」「メモリを減らして」「キャッシュを入れたい」「CIやビルドやテストが遅い」「通ったものは飛ばしたい」「Rustに移植して速くしたい」「並列化して」「AIに競わせて」「頭打ちになった」「一晩かけて限界まで」「古典から型を引いて」. Not for ordinary features or refactoring, nor for optimizing SEO, ads, prose or skills.
 license: MIT
 compatibility: Needs a shell (sh). The bundled tool is downloaded from GitHub, or built with Rust 1.89 or later where that is not possible. No libraries.
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # ultra-optimization
@@ -23,9 +23,11 @@ sh <this skill's folder>/install.sh
 
 It prints one line: the command to use wherever this text says `ultra`. Shells may forget variables between calls, so write out the full path, also in the instructions you give to other agents. It uses the right version if it is there, else downloads it from the GitHub release and checks its SHA-256, else builds it with cargo. It needs no admin rights.
 
-If it fails, ask the person whether you may install Rust. If that is not possible either, write a script in a language you have that compares the answers and the ratio of the times, and say in the report that the bundled judge was not used.
+Some agents run commands in a sandbox without network or without write access to the home folder. If that is why it fails, ask for permission to run this one command outside the sandbox. If only the home folder is closed, `XDG_DATA_HOME=<a folder you may write to, not under version control>` in front of the command puts the tool there.
 
-Take patterns from the library at three points. Read only the 1 to 3 that seem to fit, with `ultra lookup --full <number>`, and use only those you can rewrite as "what to change, and what to measure". `references/modern.md` and `references/classics.md` hold about 230,000 characters, so do not open them.
+If it still fails, ask the person whether you may install Rust. If that is not possible either, write a script in a language you have that compares the answers and the ratio of the times, and say in the report that the bundled judge was not used.
+
+Take patterns from the library at three points. Read only the 1 to 3 that seem to fit, with `ultra lookup --full <number>`, and use only those you can rewrite as "what to change, and what to measure". `references/modern.md` and `references/classics.md` hold about 240,000 characters, so do not open them.
 
 - Before you start: `ultra lookup --step 1 2 3 4`
 - Before you choose an improvement: `ultra lookup --step 5 6`
@@ -33,9 +35,12 @@ Take patterns from the library at three points. Read only the 1 to 3 that seem t
 
 ## 1. Measure, then decide where to work
 
+- Look for what an earlier round left (instructions for agents, pull requests, `race.jsonl`), and do not repeat an idea that lost unless its reason is gone.
 - Given a whole repository, time startup, the main jobs, the build, the tests and CI once each, and start with the biggest.
+- If builds or tests are slow, count before you tune: `ultra count -- <the usual command>` lists compilations that ran more than once, and what the repeats cost.
 - Use a profiler to find what share of the total time the function takes. A function that takes 20% makes the whole only 1.2 times as fast, even if you make it 10 times as fast.
-- Set the target and the rival in numbers (for example: as fast as the original C library, half the memory). Race the rival together with the candidates.
+- Set the target, the rival and the point to give up in numbers, before the first run (for example: as fast as the original C library, half the memory, at most 20 candidates). Race the rival together with the candidates.
+- Before you work on one kind of improvement, fake its best case and time it (for example, the build with every check removed). If the ceiling is low, choose something else.
 - If the time goes into waiting (network, disk, locks), say that faster computing will not help, and choose improvements that wait for several things at once, batch, or avoid redoing work.
 
 ## 2. Write down the rules
@@ -44,7 +49,8 @@ Put them in a comment at the top of the reference. Every candidate has to follow
 
 - **What must not change**: the same bytes for the same input, or how large an error is allowed? How does it end on damaged input?
 - **What may change**: the order of work, the layout in memory, the algorithm, the rounding, and so on.
-- **The loophole**: think of one absurd answer that a lazy implementation could return while still following the rules. If you find one, tighten the rules.
+- **More than one right answer** (images, approximations): list what every right answer has to obey, such as "the total stays the same" or "the error is at most 0.01". The judge checks these as laws. Read [references/laws.md](references/laws.md) first.
+- **The loophole**: think of one absurd answer that a lazy implementation could return while still following the rules. If you find one, tighten the rules, and enter that lazy implementation with `broken = true`.
 
 If you feel like loosening a rule to let a candidate pass, stop and ask the person.
 
@@ -72,6 +78,13 @@ ultra race race.toml --log race.jsonl                         # all candidates, 
 ```
 
 ## 5. First remove work that need not be done
+
+Ask these four questions about every stage, in this order, before you make any of them faster:
+
+1. Can the whole stage go? Build one candidate without it, and let the judge say whether an answer changes.
+2. Can two stages swap places, so that the later one gets fewer items?
+3. Can two passes over the same data become one?
+4. Does it compute something that never shows in the answer? Skip it. If a rough test decides what to skip, first measure how often it is wrong, write down the limit, and try sizes around the point where it switches.
 
 If the same input keeps coming back (CI, builds, repeated analysis), try a cache as a candidate before you tune the inside. If nothing changed, return the earlier answer; if a part changed, redo only that part; otherwise compute everything as usual.
 
@@ -102,7 +115,7 @@ What to do with a verdict:
 
 - Disqualified: drop it or fix it. Do not take it, however fast it is.
 - No difference: drop it.
-- Slower in just one case: go back to the rules, decide which case matters more, and write that in the report.
+- Slower in just one case: if the size decides, keep both and switch at a threshold you measured. Otherwise go back to the rules, decide which case matters more, and write that in the report.
 - Before you name a winner: make new inputs with seeds you have not used, and run `--check` again. An implementation that has just memorized the answers to the inputs it knows passes the same inputs however often you run them.
 
 **Changing the order can make a change pay off**, because once a big part is gone, the shares of the rest are different. When you have a winner, add each change you dropped for "no difference" once more, one at a time, and measure. Also take out each change you kept, one at a time, and if that makes no difference, delete it to keep the code short.
@@ -110,6 +123,8 @@ What to do with a verdict:
 **If you can run agents in parallel**, let them build candidates that touch different functions at the same time. If they work in the same folder or measure at the same time, even good ideas end up disqualified or as "no difference". Read [references/agents.md](references/agents.md) first.
 
 Keep the dropped changes in `race.jsonl` too. Faced with a conflict such as "faster means less accurate", ask whether you can have both by separating situations or targets, before you look for a compromise.
+
+Put the last tidy-up (renaming, comments, removed leftovers) through the same race as every other change.
 
 **When to stop**: the target is reached, you are close to the theoretical limit, or you got "no difference" twice in a row.
 
@@ -119,9 +134,13 @@ If you cannot start a new session, write one candidate from the rules alone, wit
 
 ## 7. Lock it in
 
+The next agent has not seen this session and will tidy your fast code away. Read [references/keep.md](references/keep.md) and leave the knowledge in the project: a test that fails when the speedup is lost, a comment at the odd-looking line, one line in the project's instructions for agents, and, on GitHub, a pull request that also lists what lost.
+
 - Keep the reference on the test side, and add a test to the project that compares the answers, random inputs with a fixed seed included.
 - For small functions with a clearly bounded input, check every input with a proof tool (Kani for Rust). If it does not finish within a minute, use tests instead.
-- Give a cache an off switch (such as `--no-cache`), and run the tests regularly with it off.
+- Give a cache an off switch (such as `--no-cache`), and run the tests regularly with it off. For `ultra ci`, that is `--all`.
+- If you removed a bounds check or used `unsafe`, keep a build that has every check, and compare the answers of both. Remove a check only where being wrong gives a wrong value, never a bad memory access.
+- Guard a fix of slow growth with a count (items visited, copies made) instead of a time. A busy machine cannot blur it.
 - To watch speed in CI, limit the ratio to the reference or a rival on the same machine, not milliseconds. Only ever lower the limit.
 - For every OS and CPU you support, check that the fast path is really the one that runs. Fast on x86 but still slow on ARM Macs is a common result.
 
@@ -129,7 +148,9 @@ If you cannot start a new session, write one candidate from the rules alone, wit
 
 - The winner against the reference (per case, on one thread and on all cores), against the rival, memory, and the machine (say so if it was busy or virtual)
 - The changes that helped, and the ones that were dropped
-- What was checked, and what was not (other OSes and CPUs, sizes, damaged inputs)
+- What was checked, and what was not (other OSes and CPUs, sizes, damaged inputs). Use different words for "proven for every input", "tried on these inputs" and "only read"
+- The whole program as well as the part you changed. A function that is twice as fast often moves the whole by a few percent
+- What you could not solve: the rules, the inputs you tried and the best result so far, so that the next one can start there
 
 Write "N times as fast" only for equal conditions. If one side used one thread and the other all cores, the ratio does not show a difference in language or code.
 
@@ -137,6 +158,7 @@ If the judge disqualified a fast candidate, `ultra race race.toml --card` draws 
 
 ## Read only when needed
 
+- When there is more than one right answer, or two implementations agree only roughly (writing laws, the error of an approximation, CPU against GPU): [references/laws.md](references/laws.md)
 - For threads (the size below which they do not pay, how to split, how to find answers that change): [references/parallel.md](references/parallel.md)
 - For agents that compete in parallel (separate folders and tasks, what to tell them, merging): [references/agents.md](references/agents.md)
 - To get past a plateau (handing over to a fresh session, hidden inputs, limits on dangerous code, the readable code as the master copy): [references/relay.md](references/relay.md)

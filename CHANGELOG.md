@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+- **The same work, twice.** `ultra count -- cargo test` lists the compilations that ran more than once, and what the repeats cost. It changes nothing in the project.
+- **More than one right answer.** For images, approximations or a GPU version, `[[law]]` in `race.toml` says what every answer has to obey, such as "the error is at most 0.01". With `compare = false`, the laws decide instead of the bytes, and an entry that is broken on purpose is required.
+- **Fewer stages first.** Before the agent makes a stage faster, it asks whether the stage can go, move or merge, and measures how much an improvement could bring at best.
+- **Speedups that stay.** The agent leaves behind what the next one needs, with or without this skill: a test that fails when the speedup is lost, a comment, one line in the project's instructions for agents, and a pull request that also lists what was tried and dropped.
+- **Other agents.** Codex CLI, Gemini CLI and opencode find the skill after `npx skills add`. The instructions now cover sandboxes without network and how each agent starts a fresh session.
+- **The red card is stricter.** It needs a gain of at least 10 ms that is larger than the wobble of the reference, so luck no longer draws one.
+- **29 new sources.** Twelve from Japanese mathematics, crafts and trade, such as the numbered tags of temple carpenters, and 17 on new languages and their tools, among them Goose, Bend 2, Una, Chelis, Vow, Truss, zerolang, Koka, Halide, Futhark and Unison.
+- **Faster hashing.** The tool uses the SHA-256 instructions of the CPU where there are any, on x64 and ARM. On x64, hashing took between a quarter and a fifth of the time.
+
+`race.toml` and `ci.toml` files from before work unchanged.
+
+To update, run `npx skills add kajisho5/ultra-optimization` again, or download `ultra-optimization.skill` below.
+
 ## 0.3.0
 
 - **No Rust needed.** The tool now comes ready-made for Linux, macOS and Windows, on x64 and ARM. `install.sh` downloads the right file, checks its SHA-256, and builds from source only if that does not work. GitHub signs where the files come from.

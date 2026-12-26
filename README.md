@@ -13,7 +13,7 @@
 </p>
 
 <p align="center"><b>Make code as fast as it can get, without changing a single answer.</b><br>
-An Agent Skill for Claude Code and other coding agents. Every speed-up has to race a slow, correct version of the code, and a judge decides what stays.</p>
+An Agent Skill for Claude Code, Codex, Gemini CLI, Cursor and other coding agents. Every speed-up has to race a slow, correct version of the code, and a judge decides what stays.</p>
 
 <p align="center">
   <a href="https://kajisho5.github.io/ultra-optimization/"><b>Website</b></a> ·
@@ -59,13 +59,17 @@ With this skill, the agent builds the check before it touches the code:
 npx skills add kajisho5/ultra-optimization
 ```
 
-Or copy the folder yourself, here for Claude Code:
+It asks which agents you use and puts the skill where they look for it: Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, opencode and others. To copy the folder yourself:
 
 ```sh
 git clone https://github.com/kajisho5/ultra-optimization
-mkdir -p ~/.claude/skills
-cp -r ultra-optimization/skills/ultra-optimization ~/.claude/skills/
+mkdir -p ~/.agents/skills   # Claude Code: ~/.claude/skills
+cp -r ultra-optimization/skills/ultra-optimization ~/.agents/skills/
 ```
+
+An agent that cannot read skills, but can open web pages and run commands, gets this instead:
+
+> Read https://github.com/kajisho5/ultra-optimization/blob/main/skills/ultra-optimization/SKILL.md, clone the repository, and follow that file to make this faster.
 
 You do not need Rust. The first time, the agent runs [`install.sh`](skills/ultra-optimization/install.sh), which downloads one file of about 1.5 MB for your system from the [release](https://github.com/kajisho5/ultra-optimization/releases/latest), checks its SHA-256 and puts it in `~/.local/share/ultra-optimization`. No admin rights, no change to your `PATH`. If the download does not work, it builds the tool from source with `cargo`.
 
@@ -95,7 +99,7 @@ Then say what is slow:
 | 4. Test the judge | Collects edge cases, random inputs with a fixed seed and damaged inputs, and plants a mistake that has to be caught. |
 | 5. Skip work | Where the same input keeps coming back, tries a cache before tuning anything. In CI, skips the checks that already passed. |
 | 6. Race | Adds one change per candidate: better algorithms, order of work and data layouts first, then Rust for the hot part, fewer copies, SIMD, threads and compiler settings. A change that brought nothing gets one more try after the others are in. |
-| 7. Lock it in | Leaves the reference in the test suite and limits the speed as a ratio, not in milliseconds. |
+| 7. Lock it in | Leaves the reference in the test suite and limits the speed as a ratio, not in milliseconds. So that the next agent does not tidy the speed away, it also leaves a comment, a line in your instructions for agents, and a pull request that lists what lost. |
 | 8. Report | Says what helped, what was dropped, on which machine, and what was not checked. |
 
 Any programming language will do, because the judge compares what programs write, not how they are written.
@@ -147,6 +151,8 @@ ultra race race.toml --check
 - **One measurement at a time.** Races that run on the same machine wait for each other before they time anything. `ultra busy -- cargo build` keeps a build out of the way too.
 - **It fails loudly.** If a candidate is wrong, or if the planted mistake gets through, the exit code is 1.
 
+- **More than one right answer.** For images or approximations, you write laws that every answer has to obey, such as "the error is at most 0.01". The planted mistake has to break one of them, or the judge refuses to start.
+
 ## The red card
 
 <p align="center">
@@ -191,9 +197,25 @@ ultra ci ci.toml --all
 
 It works with any CI. For GitHub Actions, there is a [workflow to copy](skills/ultra-optimization/references/ci.md), and [this repository](.github/ci.toml) uses it as well.
 
+## The same work, twice
+
+A slow build is often a build that does the same thing again. Put `ultra count --` in front of the usual command, and it lists the compilations that ran more than once:
+
+```sh
+ultra count -- cargo test
+```
+
+```text
+   18 runs   1586.1 s   rustc volund                 17 could be saved, 1450.7 s
+```
+
+That is from the tests of [VOLUND](https://github.com/kajisho5/volund), a framework for audio plugins. Each test built the same framework again in a folder of its own. After the tests shared that build, it ran 4 times, and 174 tests took 316 s instead of 638 s (2 cores, with other work on the machine).
+
+It changes nothing in your project, and the output and the exit code of the command stay the same. It sees the compilers that are found through `PATH`, such as `rustc`, `cc`, `clang`, `swiftc` and `tsc`; `--tool` adds others.
+
 ## The library
 
-When the agent needs its next idea, it searches a library of 635 short entries: 233 on incident reports, papers, RFCs, design patterns and lessons from other crafts, and 402 classics from algorithms, mathematics, puzzles and the laws of software. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) shows the few that fit the current step, so the whole library never has to be read. You can search it in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
+When the agent needs its next idea, it searches a library of 664 short entries: 250 on incident reports, papers, RFCs, design patterns, new languages and lessons from other crafts, and 414 classics from algorithms, mathematics, puzzles, Japanese crafts and the laws of software. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) shows the few that fit the current step, so the whole library never has to be read. You can search it in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
 
 ## Results
 
@@ -220,11 +242,13 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 
 **Two cheats.** These were planted on 26 December, with Rust 1.101. One program had memorized the answers to the five inputs in its race. It passed, and was called 154 times as fast as the reference. Three inputs it had not seen put it out. The other one read a few bytes past the end of its data. Every answer was right, in seven cases with 50 runs each, and it was 5.7 times as fast. Built with AddressSanitizer and entered in the same race, it stopped in six of the seven.
 
+**This tool, on itself.** Hashing decides how long `ultra ci` takes to see that nothing has changed. With the CPU's own SHA-256 instructions, a 64 MB file takes 45 ms instead of 243 (5.4×), and 20 MB take 21 instead of 94 (4.4×). All 14 answers matched Python's `hashlib`, and a planted mistake was caught. Measured on 26 December with Rust 1.101, on a virtual machine with two cores of an Intel Xeon at 2.3 GHz that was busy with another job.
+
 **This repository's CI.** A pull request that changes only the documentation used to run every check, which took 26 seconds on Linux and 51 or more on Windows. With `ultra ci`, it takes 12 and 18. A change to the tool itself still runs everything that depends on it, so it takes as long as before.
 
 ## Requirements
 
-- A coding agent that reads Agent Skills and can run commands. So far, the skill has been used with Claude.
+- A coding agent that can run commands. Real work has been done with Claude only. Codex CLI 0.180, Gemini CLI 0.74 and opencode 1.19 were checked to find the skill, but no task was run with them. Codex keeps commands off the network by default, so it asks you before it downloads the tool.
 - Linux, macOS or Windows, on x64 or ARM. On Windows, the installer needs the `sh` that comes with Git.
 - Anywhere else, Rust 1.89 or later, to build the tool. It is written in Rust, with no dependencies.
 
@@ -247,6 +271,8 @@ Four projects shaped the method. Only ideas were taken from them, no code.
 | [Blood](https://github.com/anomalyco/blood) | Measure before tuning, compare with a recorded baseline, and only ever tighten the limit. In CI, run what a change can affect, and everything when in doubt. |
 | [Trust](https://github.com/alabsystems/trust) | Separate what was proven from what was only checked. |
 | [whizzler](https://github.com/WhizzleWhizzle/whizzler) | Recognize earlier work by its content, and redo it at the slightest doubt. |
+
+Smaller ideas came from [newer languages and projects](skills/ultra-optimization/references/languages.md#later-additions).
 
 The relay goes back to a developer's post on X about rewriting programs in Rust and Blood: a new session every time, only the code handed over, and somebody else to check that it still does the same.
 

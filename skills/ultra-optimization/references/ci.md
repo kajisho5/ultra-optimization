@@ -10,6 +10,7 @@ The bundled `ultra ci` does this. `ultra ci --help` shows how to write the setti
 
 ## Steps
 
+0. Run `ultra count -- <the build or test command>` once. A cache per check cannot help if one check builds the same thing nine times. Build it once and share it, but only between users that really need the same thing (same settings, same names in the output)
 1. Time your CI, and separate preparation (such as installing dependencies) from checks. Move the biggest into `ci.toml` first
 2. In `files`, list every file the check reads. When in doubt, leave `files` out (it then means the whole repository)
 3. Run `ultra ci ci.toml` once, then `ultra ci ci.toml --strict`. That runs each check in a folder that holds only the files you listed, so **a forgotten file makes it fail**. Without this, a forgotten file means a broken check is reported as an earlier pass
@@ -69,7 +70,7 @@ jobs:
       - name: Get ultra
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: 0.3.0
+          VERSION: 0.4.0
         run: |
           case "$RUNNER_OS" in Linux) os=linux ;; macOS) os=macos ;; Windows) os=windows exe=.exe ;; esac
           file="ultra-$os-$(echo "$RUNNER_ARCH" | tr A-Z a-z)${exe:-}"

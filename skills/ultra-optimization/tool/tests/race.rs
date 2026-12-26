@@ -159,3 +159,51 @@ fn red_card() {
     assert!(fs::read(&card).unwrap().starts_with(b"\x89PNG"));
     race(&at, &["slow", "cheats"], &[100], &["--card", "--check"]).says(2, &["--card needs timings"]);
 }
+
+/// 正解が 1 つに決まらない候補を、性質だけで判定する。`laws` は `(種類, 上限)`
+fn lawful(at: &Path, entries: &[&str], laws: &[(&str, &str)], cases: &[usize], more: &[&str]) -> Seen {
+    // いったん書いて、頭と終わりに足す
+    race(at, entries, cases, &["--help"]);
+    let entrant = Path::new(env!("CARGO_BIN_EXE_ultra")).with_file_name("examples").join(format!("entrant{}", std::env::consts::EXE_SUFFIX));
+    let mut conf = format!("compare = false\n{}", fs::read_to_string(at.join("race.toml")).unwrap());
+    for (law, max) in laws {
+        let first = if *law == "error" { "{ref}" } else { "{in}" };
+        conf += &format!("[[law]]\nname = \"{law}\"\ncmd = ['{}', 'law-{law}', '{first}', '{{out}}']\n{max}\n", entrant.display());
+    }
+    fs::write(at.join("race.toml"), conf).unwrap();
+    ultra(at, &[&["race", "race.toml"], more].concat())
+}
+
+#[test]
+fn laws_decide_when_answers_may_differ() {
+    let at = folder("laws");
+    let both = [("total", ""), ("error", "max = 1")];
+    // バイトが違っても、性質を守れば競走に残る
+    race(&at, &["right", "shifts"], &[100], &["--check"]).says(1, &["shifts: disqualified, 1 failure, e.g. 100 bytes: wrong answer"]);
+    let seen = lawful(&at, &["right", "shifts", "stdout", "!broken"], &both, &[0, 4096, 100], &[]);
+    seen.says(0, &["shifts: correct", "stdout: correct", "broken: caught, as it should be (4096 bytes: breaks the law \"total\")", "error (at most 1)", "4096 bytes 1, 100 bytes 1", "Speed (median"]);
+    // 上限を超えた数字と、何も見つけていない性質を知らせる
+    let seen = lawful(&at, &["right", "shifts", "!broken"], &[("total", ""), ("error", "max = 0.5"), ("useless", "")], &[4096], &["--check"]);
+    seen.says(1, &["shifts: disqualified, 1 failure, e.g. 4096 bytes: breaks the law \"error\" (1 > 0.5)", "the law \"useless\" caught no broken entry"]);
+    // 数でないものは、上限より小さいとは言えない
+    lawful(&at, &["right", "nan", "!broken"], &both, &[4096], &["--check"]).says(1, &["nan: disqualified, 2 failures"]);
+    // 終わり方が違えば、性質を調べるまでもなく失格
+    lawful(&at, &["right", "exits", "!broken"], &both, &[0, 4096], &["--check"]).says(1, &["exits: disqualified, 1 failure, e.g. 0 bytes: wrong exit code (3)"]);
+    // 参照実装も守らなければならない
+    lawful(&at, &["broken", "right", "!cheats"], &both, &[4096], &["--check"]).says(1, &["broken: disqualified, 1 failure, e.g. 4096 bytes: breaks the law \"total\""]);
+    // キャッシュ、スレッド、計測中に変わる答えも、今までと同じ厳しさで見る
+    let seen = lawful(&at, &["right", "keeps", "spreads", "!trusts-time", "!trusts-file", "!drops"], &both, &[0, 100], &["--check"]);
+    seen.says(0, &["keeps: correct", "spreads: correct", "used an old result although byte 0 had changed", "used stored data that was", "drops: caught"]);
+    lawful(&at, &["right", "wavers", "!broken"], &both, &[4096, 100], &["--rounds", "6"]).says(1, &["changed in timing round"]);
+}
+
+/// 性質の側の間違いを、候補の失格と取り違えない
+#[test]
+fn mistakes_in_the_laws() {
+    let at = folder("law-mistakes");
+    lawful(&at, &["right", "!broken"], &[], &[100], &[]).says(2, &["compare = false needs at least one [[law]]"]);
+    lawful(&at, &["right", "stdout"], &[("total", "")], &[100], &[]).says(2, &["compare = false needs an entry that is broken on purpose"]);
+    lawful(&at, &["right", "!broken"], &[("crashes", "")], &[100], &[]).says(2, &["law crashes: ended with 3, but only 0 (kept) and 1 (broken) are answers"]);
+    lawful(&at, &["right", "!broken"], &[("silent", "max = 1")], &[100], &[]).says(2, &["law silent: has a max, so its last line of output must be a number"]);
+    lawful(&at, &["right", "!broken"], &[("total", "max = 'a'")], &[100], &[]).says(2, &["max must be a number"]);
+}
