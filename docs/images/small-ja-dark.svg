@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 122" width="600" height="122" fill="#eceef1" role="img">
+<title>線を並べ替え、詰めて、最初とまったく同じ並びに戻す</title>
+<style>@keyframes go{0%,10.91%{transform:none}20.91%,30.91%{transform:translateX(var(--a))}39.09%,58.18%{transform:translateX(var(--p))}69.09%,100%{transform:none}}path{animation:go 11s cubic-bezier(.6,0,.2,1) infinite both}@keyframes w0{0%,8.18%{opacity:1}10.00%,100%{opacity:0}}.w0{animation:w0 11s linear infinite both}@keyframes w1{0%,11.82%{opacity:0}14.09%,28.18%{opacity:1}30.00%,100%{opacity:0}}.w1{animation:w1 11s linear infinite both}@keyframes w2{0%,31.82%{opacity:0}34.09%,55.45%{opacity:1}57.27%,100%{opacity:0}}.w2{animation:w2 11s linear infinite both}@keyframes w3{0%,60.00%{opacity:0}62.27%,98.18%{opacity:1}100.00%,100%{opacity:0}}.w3{animation:w3 11s linear infinite both}@media(prefers-reduced-motion:reduce){path,text{animation:none!important}.w0,.w1,.w2{opacity:0}}</style>
+<path style="--a:216px;--p:45.1px;animation-delay:0.000s" d="M37.7 14L44.7 14L22.3 76L15.3 76Z"/>
+<path style="--a:378px;--p:85px;animation-delay:0.012s" d="M62.2 14L74.2 14L51.8 76L39.8 76Z"/>
+<path style="--a:189px;--p:0.3px;animation-delay:0.024s" d="M91.7 14L98.7 14L76.3 76L69.3 76Z"/>
+<path style="--a:351px;--p:45.2px;animation-delay:0.036s" d="M116.2 14L128.2 14L105.8 76L93.8 76Z"/>
+<path style="--a:-108px;--p:-106.5px;animation-delay:0.048s" d="M147.7 14L150.7 14L128.3 76L125.3 76Z"/>
+<path style="--a:135px;--p:-71.5px;animation-delay:0.060s" d="M172.7 14L179.7 14L157.3 76L150.3 76Z"/>
+<path style="--a:135px;--p:-89.3px;animation-delay:0.072s" d="M199.7 14L206.7 14L184.3 76L177.3 76Z"/>
+<path style="--a:270px;--p:-48.6px;animation-delay:0.084s" d="M224.2 14L236.2 14L213.8 76L201.8 76Z"/>
+<path style="--a:-189px;--p:-209.3px;animation-delay:0.096s" d="M255.7 14L258.7 14L236.3 76L233.3 76Z"/>
+<path style="--a:243px;--p:-88.4px;animation-delay:0.108s" d="M278.2 14L290.2 14L267.8 76L255.8 76Z"/>
+<path style="--a:243px;--p:-101.2px;animation-delay:0.120s" d="M305.2 14L317.2 14L294.8 76L282.8 76Z"/>
+<path style="--a:27px;--p:-215.1px;animation-delay:0.132s" d="M334.7 14L341.7 14L319.3 76L312.3 76Z"/>
+<path style="--a:-270px;--p:-312.1px;animation-delay:0.144s" d="M363.7 14L366.7 14L344.3 76L341.3 76Z"/>
+<path style="--a:-270px;--p:-333.9px;animation-delay:0.156s" d="M390.7 14L393.7 14L371.3 76L368.3 76Z"/>
+<path style="--a:162px;--p:-195px;animation-delay:0.168s" d="M413.2 14L425.2 14L402.8 76L390.8 76Z"/>
+<path style="--a:-297px;--p:-382.7px;animation-delay:0.180s" d="M444.7 14L447.7 14L425.3 76L422.3 76Z"/>
+<path style="--a:-297px;--p:-404.5px;animation-delay:0.192s" d="M471.7 14L474.7 14L452.3 76L449.3 76Z"/>
+<path style="--a:-297px;--p:-426.3px;animation-delay:0.204s" d="M498.7 14L501.7 14L479.3 76L476.3 76Z"/>
+<path style="--a:-135px;--p:-394.9px;animation-delay:0.216s" d="M523.7 14L530.7 14L508.3 76L501.3 76Z"/>
+<path style="--a:-135px;--p:-412.7px;animation-delay:0.228s" d="M550.7 14L557.7 14L535.3 76L528.3 76Z"/>
+<path style="--a:-351px;--p:-502.1px;animation-delay:0.240s" d="M579.7 14L582.7 14L560.3 76L557.3 76Z"/>
+<text class="w0" x="18" y="108" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,'Hiragino Sans','Yu Gothic UI','Noto Sans JP','Noto Sans CJK JP',sans-serif" font-size="18"><tspan font-weight="700">元のファイル</tspan><tspan dx="10" opacity=".65"></tspan></text>
+<text class="w1" x="18" y="108" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,'Hiragino Sans','Yu Gothic UI','Noto Sans JP','Noto Sans CJK JP',sans-serif" font-size="18"><tspan font-weight="700">並べる</tspan><tspan dx="10" opacity=".65">似たものを隣どうしに</tspan></text>
+<text class="w2" x="18" y="108" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,'Hiragino Sans','Yu Gothic UI','Noto Sans JP','Noto Sans CJK JP',sans-serif" font-size="18"><tspan font-weight="700">詰める</tspan><tspan dx="10" opacity=".65">場所は減り、何も失わない</tspan></text>
+<text class="w3" x="18" y="108" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,'Hiragino Sans','Yu Gothic UI','Noto Sans JP','Noto Sans CJK JP',sans-serif" font-size="18"><tspan font-weight="700">戻す</tspan><tspan dx="10" opacity=".65">1 バイトも違わない</tspan></text>
+</svg>

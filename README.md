@@ -55,6 +55,13 @@ Make this program as fast as you can, without changing a single answer.
 
 **Smaller**, for files, apps and data:
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/small-dark.svg">
+    <img src="docs/images/small-light.svg" width="600" alt="Strokes of three widths stand in mixed order. They are arranged by width, packed close together, and unpacked into exactly the order they had at first.">
+  </picture>
+</p>
+
 ```text
 Make this as small as you can: <a file, an app, a data format>. What comes out must stay exactly the same.
 1. Write down the size now, and list what takes the space, largest first.
@@ -80,7 +87,7 @@ Install the skill as well if you want the same strict judge every time, build se
   </picture>
 </p>
 
-Compressing a 6.2 MB screen image with a zlib written in Rust. The output had to equal that of C zlib, byte for byte, in all 23 test cases. Each candidate adds one change to the winner before it. One stroke is 2 ms, and the thin strokes are the time that is gone.
+Compressing a 6.2 MB screen image with a zlib written in Rust. The output had to equal that of C zlib, byte for byte, in all 23 test cases. Each candidate adds one change to the winner before it. One stroke is 2 ms, and the thin strokes are the time that is gone. The bars run at the measured speeds, slowed down 26 times.
 
 ## Why
 
