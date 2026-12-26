@@ -2,6 +2,7 @@
 
 use crate::card;
 use crate::conf::{self, Case, Conf, Entry};
+use crate::next;
 use crate::judge::{judge, median};
 use crate::run::{Answer, Outcome, Scratch, Way, answered, digest, memory, obeys, run};
 use crate::{flag, many as count, misuse, no_more_options, number, option, quiet, say};
@@ -449,6 +450,9 @@ pub fn main(mut args: Vec<String>) -> u8 {
             let written = OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| f.write_all(line.as_bytes()));
             written.unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", log.display())));
         }
+    }
+    if !failed {
+        next::hint(path, &all.conf);
     }
     u8::from(failed)
 }

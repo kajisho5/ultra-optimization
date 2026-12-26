@@ -24,3 +24,9 @@ Written and committed before the first run.
 - More than one error in C: no release before the cause is found.
 
 One run per cell cannot tell skill from luck. Whatever comes out is published here with the number of runs, lost or won. Times come from one virtual machine with two cores.
+
+## Changed after the first three runs, before the others
+
+The first run of C on `near` was the fastest of the three (151x, against 112x for A and 95x for B), but it had not followed the skill: it never called `ultra sweep` or `ultra next`, and picked its changes itself. So it says nothing about the question, and it does not count as C.
+
+Text alone did not keep the agent from choosing. The tool was changed: `ultra next` first asks for 18 facts and rules out in one go what cannot apply, `ultra race` names the next change every time, and the skill states the order of work at the top. All runs of C are made with that version. A run of C without a `race.moves` file is void and repeated once. If that one has none either, the result is "the skill is not followed", and there is no release before that is solved.

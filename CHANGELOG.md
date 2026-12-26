@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- **The tool decides what to try.** Before, the agent picked one to three ideas from the library. Now `ultra next` hands out 43 changes one at a time, likely ones first, and a change can only be skipped with proof.
+- **Settings without an agent.** `ultra sweep` builds and races every value of every `[[knob]]` in `race.toml` by itself, and keeps what wins.
+- **All 664 sources sorted.** 149 of them can be tried as a change to the code and are behind the 43. The other 515 are about judging, failures, security and ways of working.
+- **Four entries moved.** The ideas from zerolang, Koka, Halide and Futhark stood under "when to stop" in 0.4.0.
+- **A comparison.** Three tasks without the skill, with 0.4.0 and with 0.5.0. The plan was fixed before the first run. See `bench/0.5.0`.
+
+`race.toml` and `ci.toml` files from before work unchanged.
+
+To update, run `npx skills add kajisho5/ultra-optimization` again, or download `ultra-optimization.skill` below.
+
 ## 0.4.0
 
 - **The same work, twice.** `ultra count -- cargo test` lists the compilations that ran more than once, and what the repeats cost. It changes nothing in the project.

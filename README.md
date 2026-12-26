@@ -97,8 +97,8 @@ Then say what is slow:
 | 2. Set the rules | Writes down what must stay the same, such as bytes, rounding and exit codes, and what may change. |
 | 3. Keep a reference | Keeps a plain version that defines the right answer, and gets one more answer from an independent source, such as the original C library. |
 | 4. Test the judge | Collects edge cases, random inputs with a fixed seed and damaged inputs, and plants a mistake that has to be caught. |
-| 5. Skip work | Where the same input keeps coming back, tries a cache before tuning anything. In CI, skips the checks that already passed. |
-| 6. Race | Adds one change per candidate: better algorithms, order of work and data layouts first, then Rust for the hot part, fewer copies, SIMD, threads and compiler settings. A change that brought nothing gets one more try after the others are in. |
+| 5. Skip work | Takes out stages that nothing needs. Where the same input keeps coming back, tries a cache before tuning anything. In CI, skips the checks that already passed. |
+| 6. Race | Lets the tool try every setting by itself. Then writes one change after another, in the order the tool hands them out, and races each. A change that brought nothing gets one more try after another has won. |
 | 7. Lock it in | Leaves the reference in the test suite and limits the speed as a ratio, not in milliseconds. So that the next agent does not tidy the speed away, it also leaves a comment, a line in your instructions for agents, and a pull request that lists what lost. |
 | 8. Report | Says what helped, what was dropped, on which machine, and what was not checked. |
 
@@ -213,9 +213,27 @@ That is from the tests of [VOLUND](https://github.com/kajisho5/volund), a framew
 
 It changes nothing in your project, and the output and the exit code of the command stay the same. It sees the compilers that are found through `PATH`, such as `rustc`, `cc`, `clang`, `swiftc` and `tsc`; `--tool` adds others. The time it adds was too small to see: the 174 tests took 268 s with it, and 248 s and 273 s without.
 
-## The library
+## The tool decides what to try
 
-When the agent needs its next idea, it searches a library of 664 short entries: 250 on incident reports, papers, RFCs, design patterns, new languages and lessons from other crafts, and 414 classics from algorithms, mathematics, puzzles, Japanese crafts and the laws of software. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) shows the few that fit the current step, so the whole library never has to be read. You can search it in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
+An agent that may choose tries the few ideas it likes. What it passed over leaves no trace, and nobody knows whether it would have won. So the agent does not choose here.
+
+**Settings, without an agent.** [`ultra sweep`](skills/ultra-optimization/tool/src/sweep.rs) builds and races every value of every setting by itself, one setting at a time, and keeps what wins: compiler flags, buffer sizes, thresholds, the number of threads. It costs no tokens.
+
+**Changes to the code, one at a time.** [`ultra next`](skills/ultra-optimization/tool/src/next.rs) first asks for 18 facts about the program, each "no" with a reason, and rules out what cannot apply. Then it hands out the rest of 43 changes one at a time, likely ones first, and does not show the list. The agent writes it, and the judge decides.
+
+```sh
+ultra sweep race.toml                   # settings, no agent needed
+ultra next race.toml                    # what to do now: the facts, then the change to try
+ultra next race.toml --tried v3         # race it, record it, show the next one
+ultra next race.toml --none proof.txt   # it does not apply, and here is the proof
+ultra next race.toml --report           # what won, what lost, what was ruled out and why
+```
+
+- **No skipping on a hunch.** A change is ruled out by a measurement that shows it does not apply, or by a race against a fake of its best case.
+- **Another chance.** A change that made no difference comes up once more after something else has won, because the rest then has a larger share.
+- **It learns, on your computer only.** What won before moves forward. The record holds the name of the change and the result, nothing about your code, and is not sent anywhere.
+
+The 43 changes are drawn from 149 of the 664 entries in the library: incident reports, papers, RFCs, design patterns, new languages, and classics from algorithms, mathematics, puzzles and Japanese crafts. The other 515 cannot be tried as one change to the code, because they are about judging, failures, security or ways of working. [`ultra lookup`](skills/ultra-optimization/tool/src/lookup.rs) searches all of them, in English or Japanese. Titles and lessons are in English; the full texts are in Japanese.
 
 ## Results
 

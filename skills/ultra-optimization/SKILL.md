@@ -27,6 +27,13 @@ Some agents run commands in a sandbox without network or without write access to
 
 If it still fails, ask the person whether you may install Rust. If that is not possible either, write a script in a language you have that compares the answers and the ratio of the times, and say in the report that the bundled judge was not used.
 
+The work goes in this order. Do not write a faster version before step 6 hands you a change, however clear the answer looks:
+
+1. Steps 1 to 4: measure, write down the rules, keep the reference, prepare the judge (`race.toml`)
+2. `ultra sweep race.toml`, if there are settings
+3. `ultra next race.toml`, again and again, until it says that all are done
+4. Steps 7 and 8. The report includes the output of `ultra next race.toml --report`
+
 **Do not pick ideas yourself.** Left to choose, an agent tries the few it likes and forgets the rest. Here, the tool decides what is tried and in which order: first every setting by itself (`ultra sweep`), then one change to the code after another (`ultra next`). Do not open `references/moves.md`, `modern.md` or `classics.md`.
 
 Two short lists are worth reading: `ultra lookup --step 1 2 3 4` before you start, and `ultra lookup --step 7 8` before you finish.
@@ -99,7 +106,8 @@ If CI, tests or lint are slow, use `ultra ci` instead of building your own cache
 **Then the changes to the code, one at a time:**
 
 ```bash
-ultra next race.toml                    # shows one change
+ultra next race.toml                    # first asks for 18 facts about the program, then shows one change
+ultra next race.toml --facts facts.txt  # your answers; every "no" rules out the changes that need it
 ultra next race.toml --tried v3         # races your v3 against the best so far, records it, shows the next one
 ultra next race.toml --none proof.txt   # it does not apply here; the file holds the proof it asked for
 ```

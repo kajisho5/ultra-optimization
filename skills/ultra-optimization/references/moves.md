@@ -4,6 +4,27 @@ The tool puts them in order. Do not read this file to pick one. That is the choi
 
 Numbers: how much it brings when it works, how often it applies, how much work it is (1 to 5 each). They are estimates to start with. Your own results change the order.
 
+Facts, asked once before the first change. A "no" rules out every change that needs it.
+
+- fact interpreted: Is most of the time spent in an interpreted language (Python, Ruby, plain JavaScript)?
+- fact waits: Is elapsed time clearly more than CPU time (disk, network, other programs, locks)?
+- fact small-io: Does it read, write, query or request in many small pieces?
+- fact same-run: Does the same input, or a large part of it, come again in a later run?
+- fact same-step: Does an expensive step get equal values again within one run?
+- fact searches: Does a loop search a list, map or tree, or go through a collection to find something?
+- fact pairs: Is there a loop inside a loop over the same data, or does time grow faster than the input?
+- fact sorts: Is anything sorted?
+- fact text: Does it search in, split or parse text or bytes?
+- fact choices: Does it search through possibilities (routes, plans, combinations)?
+- fact inexact: Do the rules allow an answer that is only close?
+- fact large: Is the data of the hot loop larger than the L2 cache (often 1 to 2 MB)?
+- fact pointers: Does the hot data hold containers in containers, boxes, strings or linked nodes?
+- fact allocates: Does it allocate, clone or build new containers or strings inside a loop?
+- fact ranges: Does it repeat one operation many times, or add up or combine over ranges, windows or neighbourhoods?
+- fact stages: Is there more than one pass or stage over the data?
+- fact few-inputs: Does a computation in the hot loop have few possible inputs (such as one or two bytes)?
+- fact long: Does one run take longer than 1 ms, and is there more than one core?
+
 ## library | Use a well-known fast library
 - numbers: 5 4 1
 - do: Replace the hot part with the fastest established library for this job, and race it.
@@ -15,6 +36,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Gather many small reads, writes, queries or requests into few large ones (64 KB or more, or one query for many rows).
 - skip when: The hot path does no input or output, or already does it in large pieces.
 - proof: A count of the system calls or queries for one run (strace -c, a query log).
+- needs: small-io
 - from: classics/27 classics/28 modern/2/14 modern/4/15
 
 ## reuse-buffers | Allocate once and reuse
@@ -22,6 +44,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Create buffers outside the loop with the right capacity, clear them, and use them again.
 - skip when: Allocation takes no visible share.
 - proof: A profile, or a count of allocations per item.
+- needs: allocates
 - absent: malloc,realloc,_alloc,gc_
 - from: classics/125 classics/126
 
@@ -30,6 +53,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Replace a search through a list inside a loop with a hash map, a sorted array or a direct index.
 - skip when: No loop searches a collection.
 - proof: Every loop of the hot path with what it goes through and how often.
+- needs: searches
 - from: classics/4 classics/5 classics/29 classics/30
 
 ## drop-work | Remove what never reaches the output
@@ -51,6 +75,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Pass views, slices or references. Remove clones, string building and conversions there and back.
 - skip when: The hot path copies nothing that it only reads.
 - proof: A profile, or the list of copies on the hot path.
+- needs: allocates
 - absent: memcpy,memmove,clone
 - from: classics/112
 
@@ -59,6 +84,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Move filters, limits and the join that drops most to the front, so that the later stages see fewer items.
 - skip when: There is one stage, or the first one already drops most.
 - proof: The number of items before and after each stage.
+- needs: stages
 - from: classics/61 classics/343 classics/344
 
 ## early-exit | Stop as soon as the result is certain
@@ -73,6 +99,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Use a sliding window, two pointers, a stack of candidates or a sweep over sorted events, so that each item is visited a fixed number of times.
 - skip when: Time grows in step with the input.
 - proof: The time for inputs of size N, 2N and 4N.
+- needs: pairs
 - from: classics/338 classics/339 classics/337 classics/336 classics/369 classics/362 classics/67-2 classics/64
 
 ## memo | Keep results that come back
@@ -80,6 +107,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Store the result of a pure step by its input for the length of the run.
 - skip when: Inputs of the expensive step hardly ever repeat.
 - proof: The number of calls and the number of different inputs.
+- needs: same-step
 - from: classics/63 classics/40 classics/57 classics/58 classics/60
 
 ## persist-cache | Keep results between runs
@@ -87,6 +115,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Store results on disk under a hash of everything that can change them. Read references/cache.md first.
 - skip when: The same input hardly ever comes again.
 - proof: How often the same input came back in real use.
+- needs: same-run
 - from: modern/2/43 classics/95 classics/12 modern/12/79 modern/12/69 modern/4/26 modern/2/11 classics/328 classics/329
 
 ## incremental | Redo only what changed
@@ -94,6 +123,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Split the work into parts, compare their hashes, and compute only the parts that differ.
 - skip when: Runs share no parts, or one change reaches everything.
 - proof: Two real inputs in a row and the share that differs.
+- needs: same-run
 - from: classics/95-2 classics/55-3 classics/334
 
 ## filter-cheap | Cheap test first, expensive test after
@@ -115,6 +145,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Merge loops over the same data, so that each item is loaded once and nothing is kept in between.
 - skip when: The data is gone through only once.
 - proof: The number of passes over the data in one run.
+- needs: stages
 - from: classics/355 classics/367
 
 ## flat-layout | Flat arrays and short indices
@@ -122,6 +153,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Put nodes and records into one array, and use u32 indices instead of pointers.
 - skip when: The hot data is flat already.
 - proof: The types on the hot path with the size of one item and the number of pointers in it.
+- needs: pointers
 - from: modern/12/65 classics/345 classics/353 classics/31
 
 ## hot-cold | Keep together what is used together
@@ -129,6 +161,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Split the fields the hot loop needs from the rest (an array per field), so that a cache line holds only what is used.
 - skip when: The hot loop uses nearly all fields.
 - proof: The size of one item and the bytes of it that the hot loop reads.
+- needs: large
 - from: classics/124
 
 ## smaller-types | Make each item smaller
@@ -136,6 +169,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Use the smallest type that fits, replace values by their rank or number, and pack flags.
 - skip when: The hot data fits into the L1 or L2 cache already.
 - proof: The size of the hot data against the size of the caches.
+- needs: large
 - from: classics/341 classics/76
 
 ## fast-path | A short way for the common case
@@ -150,6 +184,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: For few possible inputs (a byte, two bytes, a small state), make a table, and keep it smaller than the L1 cache.
 - skip when: The hot computation has more than 65,536 possible inputs.
 - proof: The hot computation with the range of its inputs.
+- needs: few-inputs
 - from: classics/360 classics/350 classics/376 classics/226
 
 ## size-switch | A winner for each size
@@ -164,6 +199,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Group equal items, do the work for one, and hand out the result.
 - skip when: Items are nearly all different.
 - proof: The number of items and of different items.
+- needs: same-step
 - from: classics/78
 
 ## top-k | Do not sort more than needed
@@ -171,6 +207,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Take the smallest, the largest or the middle with selection or a heap of k instead of a full sort.
 - skip when: Nothing on the hot path is sorted, or the whole order is used.
 - proof: A profile, or the use of each sorted list.
+- needs: sorts
 - from: classics/20 classics/19 classics/179 classics/21
 
 ## sort | Sort without comparing, or less
@@ -178,6 +215,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: For numbers and short keys, use radix or counting sort. Sort keys with indices instead of whole records.
 - skip when: Sorting takes no visible share.
 - proof: A profile.
+- needs: sorts
 - absent: sort
 - from: classics/30-1 classics/18
 
@@ -186,6 +224,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Search with memchr, Boyer-Moore or an automaton for many patterns, and never go back over matched text.
 - skip when: The hot path searches no text or bytes.
 - proof: A profile, or the searches on the hot path.
+- needs: text
 - from: classics/136 classics/135 classics/366 classics/365 classics/138
 
 ## wait-together | Wait for everything at the same time
@@ -193,6 +232,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Start independent requests, reads or processes together, and prepare before the point where others wait.
 - skip when: The program does not wait: CPU time equals elapsed time.
 - proof: CPU time and elapsed time of one run.
+- needs: waits
 - from: classics/160 modern/11/63 classics/386 classics/385
 
 ## in-place | Write over what nobody needs any more
@@ -200,6 +240,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Change the input in place instead of building a new copy, and count allocations in a test.
 - skip when: The input is still needed, or no new copy is made.
 - proof: What is allocated on the hot path, and who reads the input afterwards.
+- needs: allocates
 - from: modern/12/76 classics/22
 
 ## stream | Work on pieces instead of the whole
@@ -207,6 +248,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Read, handle and write piece by piece, so that the data stays in the cache and memory stays small.
 - skip when: All data is needed at once, or it fits into the L2 cache.
 - proof: The peak memory of one run against the size of the input.
+- needs: large
 - from: classics/24 classics/123 classics/331
 
 ## blocks | Go through large data in blocks
@@ -214,6 +256,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Cut loops over two large ranges into tiles that fit into the cache.
 - skip when: No loop goes over the same large data more than once.
 - proof: The hot loops with the bytes they touch between two uses of the same data.
+- needs: large
 - from: classics/67-1 modern/2/7
 
 ## bounds-checks | One check outside instead of many inside
@@ -257,6 +300,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Number the pieces, let free threads take the next one, large ones first, and put the results back in order. Read references/parallel.md first.
 - skip when: One run is shorter than about 1 ms, or there is one core.
 - proof: The time of one run and the number of cores.
+- needs: long
 - from: classics/17 modern/4/20 classics/381 classics/75-2 classics/332 modern/2/1 modern/2/18
 
 ## contention | Keep threads out of each other's way
@@ -264,6 +308,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Give each thread its own counters and buffers on cache lines of their own, hold locks briefly, and join the results at the end.
 - skip when: There is one thread, or two threads take half the time of one.
 - proof: The time with one, two and all threads.
+- needs: long
 - from: classics/319 classics/320 classics/324 classics/108
 
 ## prune-pairs | Compare only what can match
@@ -271,6 +316,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Sort or grid the items, so that only neighbours are compared, and show why the rest cannot match.
 - skip when: No loop compares items with each other.
 - proof: The hot loops, and the number of comparisons per run.
+- needs: pairs
 - from: classics/54 classics/52
 
 ## native | Move the hot part to Rust
@@ -278,12 +324,14 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: If the hot part is in Python, Ruby or JavaScript, move only that part, and hand over data in one large piece.
 - skip when: The hot part is compiled code already.
 - proof: The language in which most of the time is spent.
+- needs: interpreted
 
 ## better-search | A better order of search
 - numbers: 4 1 3
 - do: Fix what is certain first, try the most constrained choice next, use a bound to cut branches, or an estimate to go toward the goal.
 - skip when: The program does not search through possibilities.
 - proof: The hot path in one sentence each step.
+- needs: choices
 - from: classics/41 classics/42 classics/168 classics/377 classics/190 classics/74
 
 ## log-steps | Halve or double instead of counting
@@ -291,6 +339,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Repeat by squaring, halve a range, or merge in pairs wherever the operation may be regrouped.
 - skip when: No step is repeated many times in a row with the same operation.
 - proof: The loops that repeat one operation.
+- needs: ranges
 - from: classics/139 classics/346-2 classics/88
 
 ## transform | Solve it in another form
@@ -298,6 +347,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Change to a form in which the operation is cheap (Fourier, logarithms, remainders, differences), and change back.
 - skip when: The hot path is no convolution, product of large numbers or operation on ranges.
 - proof: The hot computation as a formula.
+- needs: ranges
 - from: classics/86 classics/206 classics/237-4 classics/89 classics/227
 
 ## approximate | Approximate where the rules allow it
@@ -305,6 +355,7 @@ Numbers: how much it brings when it works, how often it applies, how much work i
 - do: Use a sketch, a sample, a good first guess with one correction, or read ahead from the trend.
 - skip when: The rules want exact answers.
 - proof: The rules, with the sentence on exactness.
+- needs: inexact
 - from: classics/84 classics/356-2 classics/375 classics/145a classics/113
 
 ## Not moves

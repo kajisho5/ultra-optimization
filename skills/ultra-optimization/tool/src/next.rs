@@ -14,7 +14,9 @@ use std::path::{Path, PathBuf};
 const HELP: &str = r#"Hand out the next change to try. One at a time, likely ones first, until every one was tried or ruled out.
 
 Usage:
-  ultra next race.toml                    show the change to try now
+  ultra next race.toml                    show what to do now: first the facts to answer, then one change after another
+  ultra next race.toml --facts facts.txt  the facts, one line each: "sorts: no, the only order is that of the input".
+                                          Every "no" rules out the changes that need it, all at once
   ultra next race.toml --tried v3         race v3 against the best so far, record the result, show the next change
   ultra next race.toml --none proof.txt   it does not apply here. The file holds the proof that is asked for
   ultra next race.toml --ceiling fake     race a fake of the best case (an entry with broken = true that skips the work
@@ -33,6 +35,8 @@ not sent anywhere. ULTRA_MOVES=<file> puts it elsewhere, ULTRA_MOVES= (empty) tu
 
 Exit codes: 0 there is a change to try / 1 the entry was wrong, or the proof was refused / 2 bad settings / 3 all done"#;
 
+/// 事実に答えたことを表す、記録の行の名前
+const FACTS: &str = "(facts)";
 const MOVES: &str = include_str!("../../references/moves.md");
 
 struct Move {
@@ -45,6 +49,8 @@ struct Move {
     proof: &'static str,
     /// 証拠のファイルにこの言葉があれば、「当てはまらない」とは言えない
     absent: Vec<&'static str>,
+    /// この事実がなければ、当てはまらない
+    needs: &'static str,
     from: Vec<&'static str>,
 }
 
@@ -63,10 +69,30 @@ fn moves() -> Vec<Move> {
             skip: line("skip when"),
             proof: line("proof"),
             absent: line("absent").split(',').filter(|w| !w.is_empty()).collect(),
+            needs: line("needs"),
             from: line("from").split(' ').filter(|w| !w.is_empty()).collect(),
         }
     };
     body.split("\n## ").skip(1).map(one).collect()
+}
+
+/// 始めに 1 回だけ聞く事実。`(名前, 問い)`
+fn facts() -> Vec<(&'static str, &'static str)> {
+    MOVES.lines().filter_map(|l| l.strip_prefix("- fact ")?.split_once(": ")).collect()
+}
+/// `名前: yes か no、そう言える根拠` を読む。1 つでも抜けていたり、根拠がなかったりすれば、足りないものを返す
+fn answers(text: &str) -> Result<Vec<(&'static str, bool, String)>, String> {
+    let (mut all, mut bad) = (vec![], vec![]);
+    for (name, question) in facts() {
+        let said = text.lines().find_map(|l| l.trim().trim_start_matches("- ").strip_prefix(name)?.trim_start().strip_prefix(':')).unwrap_or_default().trim();
+        let cut = said.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(said.len());
+        let (word, why) = (said[..cut].to_lowercase(), said[cut..].trim_matches(|c: char| !c.is_alphanumeric()));
+        if !["yes", "no"].contains(&&*word) || (word == "no" && why.chars().count() < 10) {
+            bad.push(format!("  {name}: {question}"));
+        }
+        all.push((name, word == "yes", why.to_string()));
+    }
+    if bad.is_empty() { Ok(all) } else { Err(bad.join("\n")) }
 }
 
 /// 記録の 1 行。手・結果・候補の名前・倍率・覚え書き
@@ -91,6 +117,11 @@ fn read(path: &Path) -> Vec<Step> {
 }
 fn write(path: &Path, line: &str) -> std::io::Result<()> {
     OpenOptions::new().create(true).append(true).open(path)?.write_all(format!("{line}\n").as_bytes())
+}
+
+fn line(step: &Step) -> String {
+    let clean = |text: &str| text.replace(['\t', '\n', '\r'], " ");
+    format!("{}\t{}\t{}\t{:.3}\t{}", step.id, step.word, clean(&step.entry), step.gain, clean(&step.note))
 }
 
 /// この計算機での、手ごとの勝ち負けの置き場
@@ -147,6 +178,13 @@ fn best<'a>(conf: &'a Conf, steps: &'a [Step]) -> &'a str {
 
 fn show(all: &[Move], steps: &[Step], lines: &str, conf: &Conf) -> u8 {
     let left = all.iter().filter(|m| !closed(m.id, steps) || again(m.id, steps)).count();
+    if !steps.iter().any(|s| s.id == FACTS) {
+        say!("First the facts, once. Look at the code and measure; do not write a faster version yet. Put one line for each into a file:");
+        say!("  <name>: yes   or   <name>: no, <what in the code or in a measurement shows it>\n");
+        facts().iter().for_each(|(name, question)| say!("  {name}: {question}"));
+        say!("\nThen: ultra next race.toml --facts <file>");
+        return 0;
+    }
     let Some(m) = pick(all, steps, lines) else {
         say!("All {} are done. Report: ultra next race.toml --report", many(all.len(), "change"));
         return 3;
@@ -177,17 +215,29 @@ fn report(all: &[Move], steps: &[Step], conf: &Conf) {
     say!("Not tried yet: {}", all.iter().filter(|m| !closed(m.id, steps)).count());
 }
 
+/// `ultra race` の後に、次の 1 手を見せる。自分で選んだ案だけを競わせて終わるのを防ぐ。手順を使わない人の邪魔はしない
+pub fn hint(path: &str, conf: &Conf) {
+    let candidates = conf.entries.iter().skip(1).filter(|e| !e.broken).count();
+    let steps = read(&Path::new(path).with_extension("moves"));
+    if steps.is_empty() {
+        say!("\nNext: ultra next {path}{}", if candidates > 0 { " (it decides what to try; nothing here was handed out by it yet)" } else { "" });
+    } else if let Some(m) = pick(&moves(), &steps, &home().and_then(|h| fs::read_to_string(h).ok()).unwrap_or_default()) {
+        say!("\nNext: {}. To record a candidate: ultra next {path} --tried <name>", m.title);
+    }
+}
+
 pub fn main(mut args: Vec<String>) -> u8 {
     if flag(&mut args, "--help") || flag(&mut args, "-h") {
         say!("{HELP}");
         return 0;
     }
     let (tried, none, fake) = (option(&mut args, "--tried"), option(&mut args, "--none"), option(&mut args, "--ceiling"));
+    let known = option(&mut args, "--facts");
     let (rounds, wants_report) = (number::<usize>(&mut args, "--rounds"), flag(&mut args, "--report"));
     no_more_options(&args);
     let [path] = args.as_slice() else { misuse("name one race.toml (help: ultra next --help)") };
-    if [tried.is_some(), none.is_some(), fake.is_some(), wants_report].into_iter().filter(|&is| is).count() > 1 {
-        misuse("use one of --tried, --none, --ceiling and --report at a time");
+    if [tried.is_some(), none.is_some(), fake.is_some(), known.is_some(), wants_report].into_iter().filter(|&is| is).count() > 1 {
+        misuse("use one of --facts, --tried, --none, --ceiling and --report at a time");
     }
     let mut conf = conf::load(Path::new(path)).unwrap_or_else(|e| wrong_setting(&e));
     conf.settle();
@@ -205,6 +255,29 @@ pub fn main(mut args: Vec<String>) -> u8 {
     if wants_report {
         report(&all, &steps, &conf);
         return 0;
+    }
+    if let Some(file) = known {
+        if steps.iter().any(|s| s.id == FACTS) {
+            wrong_setting("the facts are answered already");
+        }
+        let text = fs::read_to_string(&file).unwrap_or_else(|e| misuse(&format!("cannot read the facts {file} ({e})")));
+        let said = answers(&text).unwrap_or_else(|missing| {
+            say!("Refused: these need \"yes\", or \"no\" and what shows it:\n{missing}");
+            std::process::exit(1)
+        });
+        let mut new = vec![Step { id: FACTS.into(), word: "answered".into(), entry: "-".into(), gain: 1.0, note: file }];
+        for (name, _, why) in said.iter().filter(|(_, yes, _)| !yes) {
+            new.extend(all.iter().filter(|m| m.needs == *name).map(|m| Step { id: m.id.into(), word: "none".into(), entry: "-".into(), gain: 1.0, note: format!("{name}: no, {why}") }));
+        }
+        let text: Vec<String> = new.iter().map(line).collect();
+        write(&record, &text.join("\n")).unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", record.display())));
+        say!("{} ruled out by the facts.\n", many(new.len() - 1, "change"));
+        steps.extend(new);
+        return show(&all, &steps, &lines, &conf);
+    }
+    if !steps.iter().any(|s| s.id == FACTS) {
+        show(&all, &steps, &lines, &conf);
+        return if tried.is_none() && none.is_none() && fake.is_none() { 0 } else { 1 };
     }
     if tried.is_none() && none.is_none() && fake.is_none() {
         return show(&all, &steps, &lines, &conf);
@@ -251,9 +324,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
         Step { id: now.id.into(), word: "capped".into(), entry: name, gain: most, note: format!("at best {most:.2}x") }
     };
 
-    let clean = |text: &str| text.replace(['\t', '\n', '\r'], " ");
-    let line = format!("{}\t{}\t{}\t{:.3}\t{}", step.id, step.word, clean(&step.entry), step.gain, clean(&step.note));
-    write(&record, &line).unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", record.display())));
+    write(&record, &line(&step)).unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", record.display())));
     // 手元の傾向は、あれば助かるだけのもの。書けなくても仕事は止めない
     if let Some(home) = home.filter(|_| step.word != "wrong") {
         let _ = home.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| write(&home, &format!("{}\t{}", step.id, step.word)));
@@ -289,9 +360,20 @@ mod tests {
         found.sort_unstable();
         index.sort_unstable();
         assert_eq!(found, index);
+        let known = super::facts();
         for m in &all {
+            assert!(m.needs.is_empty() || known.iter().any(|(name, _)| *name == m.needs), "{}", m.id);
             assert!(![m.title, m.act, m.skip, m.proof].contains(&"") && m.numbers.iter().all(|n| (1.0..=5.0).contains(n)), "{}", m.id);
         }
+    }
+
+    #[test]
+    fn facts_need_reasons() {
+        let known = super::facts();
+        let all = |said: &str| known.iter().map(|(name, _)| format!("{name}: {said}\n")).collect::<String>();
+        assert!(super::answers(&all("yes")).is_ok() && super::answers(&all("no, the loop in main shows it")).unwrap().iter().all(|(_, yes, _)| !yes));
+        assert!(super::answers(&all("no")).is_err() && super::answers(&all("maybe")).is_err() && super::answers("").is_err());
+        assert!(super::answers(&all("いいえ")).is_err() && super::answers(&all("no、並べ替える所はコードに 1 つもない")).is_ok());
     }
 
     /// どの手も必ず出る。同じ記録なら同じ順番になる

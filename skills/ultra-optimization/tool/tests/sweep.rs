@@ -73,38 +73,50 @@ fn next() {
     fs::write(at.join("race.toml"), conf + "[[case]]\nname = \"a\"\nin = \"a.bin\"\n[[case]]\nname = \"4096\"\nin = \"4096.bin\"\ntime = false\n").unwrap();
     let next = |more: &[&str]| ultra(&at, &[&["next", "race.toml"], more].concat());
 
+    // 始めに事実を聞く。根拠のない no は断り、no が必要とする手は、まとめて外れる
+    let (code, asked) = next(&["--tried", "same"]);
+    assert!(code == 1 && asked.contains("First the facts") && asked.contains("  sorts: "), "{asked}");
+    let names: Vec<&str> = asked.lines().filter_map(|l| l.strip_prefix("  ")?.split_once(": ").map(|(name, _)| name)).filter(|n| !n.starts_with('<')).collect();
+    let answer = |no: &str| fs::write(at.join("facts.txt"), names.iter().map(|n| if *n == "sorts" { format!("{n}: {no}\n") } else { format!("{n}: yes\n") }).collect::<String>()).unwrap();
+    answer("no");
+    let (code, out) = next(&["--facts", "facts.txt"]);
+    assert!(code == 1 && out.contains("Refused") && out.contains("sorts") && !out.contains("waits"), "{out}");
+    answer("no, the input is never reordered");
+    let (code, out) = next(&["--facts", "facts.txt"]);
+    assert!(code == 0 && out.contains("2 changes ruled out") && out.contains("(41 left"), "{out}");
+
     let (code, first) = next(&[]);
-    assert!(code == 0 && first.contains("(43 left, best so far: slow)") && first == next(&[]).1, "{first}");
+    assert!(code == 0 && first.contains("(41 left, best so far: slow)") && first == next(&[]).1, "{first}");
     // 空の証拠、使い回した証拠は断る
     fs::write(at.join("empty.txt"), " \n").unwrap();
     let (code, out) = next(&["--none", "empty.txt"]);
     assert!(code == 1 && out.contains("Refused") && next(&[]).1 == first, "{out}");
     fs::write(at.join("proof.txt"), "searched a, b and c: none fits").unwrap();
     let (code, second) = next(&["--none", "proof.txt"]);
-    assert!(code == 0 && second.contains(": none") && second.contains("(42 left"), "{second}");
+    assert!(code == 0 && second.contains(": none") && second.contains("(40 left"), "{second}");
     let (code, out) = next(&["--none", "proof.txt"]);
     assert!(code == 1 && out.contains("the same file already ruled out"), "{out}");
 
     // うまくいっても効かないなら、飛ばせる。効きうるなら、飛ばせない
     let (code, out) = next(&["--ceiling", "fake"]);
-    assert!(code == 0 && out.contains("That is worth trying") && out.contains("(42 left"), "{out}");
+    assert!(code == 0 && out.contains("That is worth trying") && out.contains("(40 left"), "{out}");
     let (code, out) = next(&["--ceiling", "fake-slow"]);
-    assert!(code == 0 && out.contains(": capped") && out.contains("(41 left"), "{out}");
+    assert!(code == 0 && out.contains(": capped") && out.contains("(39 left"), "{out}");
     let (code, out) = next(&["--ceiling", "right"]);
     assert!(code == 2 && out.contains("broken = true"), "{out}");
 
     // 差なしは閉じる。間違いは 1 回だけ直せる。勝てば 1 位が替わり、差なしだった手がもう一度出る
     let (code, out) = next(&["--tried", "same"]);
-    assert!(code == 0 && out.contains(": no difference") && out.contains("(40 left, best so far: slow)"), "{out}");
+    assert!(code == 0 && out.contains(": no difference") && out.contains("(38 left, best so far: slow)"), "{out}");
     let (code, out) = next(&["--tried", "cheats"]);
-    assert!(code == 1 && out.contains(": wrong (") && out.contains("(40 left"), "{out}");
+    assert!(code == 1 && out.contains(": wrong (") && out.contains("(38 left"), "{out}");
     let (code, out) = next(&["--tried", "right"]);
-    assert!(code == 0 && out.contains("right is the best now") && out.contains("(40 left, best so far: right)"), "{out}");
+    assert!(code == 0 && out.contains("right is the best now") && out.contains("(38 left, best so far: right)"), "{out}");
     let (code, out) = next(&["--tried", "right"]);
     assert!(code == 2 && out.contains("an entry of its own"), "{out}");
 
     let (_, out) = next(&["--report"]);
-    assert!(out.contains("Won: 1") && out.contains("Tried, no gain: 1") && out.contains("Ruled out: 2") && out.contains("Not tried yet: 39"), "{out}");
+    assert!(out.contains("Won: 1") && out.contains("Tried, no gain: 1") && out.contains("Ruled out: 4") && out.contains("Not tried yet: 37"), "{out}");
     // 手元の傾向には、手の名前と結果だけが残る
     let past = fs::read_to_string(at.join("past.tsv")).unwrap();
     assert!(past.lines().count() == 4 && !past.contains("right") && !past.contains("proof"), "{past}");
