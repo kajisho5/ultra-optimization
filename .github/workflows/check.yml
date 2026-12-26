@@ -144,7 +144,8 @@ jobs:
           mkdir -p "$at" && cp dist/* "$at/"
           (cd "$at" && if command -v sha256sum > /dev/null; then sha256sum ultra-*; else shasum -a 256 ultra-*; fi | tr -d '*' > SHA256SUMS && cat SHA256SUMS)
           export HOME="$PWD/try/home" XDG_DATA_HOME="$PWD/try/home/data" ULTRA_RELEASES="file://$here/try/releases"
-          PATH=$(printf %s "$PATH" | tr : '\n' | grep -Ev '[.]cargo|rustup' | paste -sd : -)
+          # cargo の入っているフォルダを、全部 PATH から外す
+          PATH=$(echo "$PATH" | tr : '\n' | while read -r d; do [ -e "$d/cargo" ] || [ -e "$d/cargo.exe" ] || echo "$d"; done | paste -sd : -)
           if command -v cargo; then echo "cargo が残っている"; exit 1; fi
           ultra=$(sh skills/ultra-optimization/install.sh)
           echo "$ultra"
