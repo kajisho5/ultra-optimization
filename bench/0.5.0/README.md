@@ -72,6 +72,6 @@ A fresh agent got the code of `near`, one change, and no list. The tool chose th
 |---|---|--:|
 | a well-known fast library | not applicable: only the standard library is allowed | 123,738 |
 | allocate once and reuse | only that change; no clear difference in speed | 127,731 |
-| borrow instead of copying | a neighbouring change (no temporary string); see `near/results/one/` for the race | not reported |
+| borrow instead of copying | a neighbouring change instead (no temporary string), and the agent said so; no difference in speed | 126,664 |
 
-No agent chose for itself: each named the faster ideas it saw (a grid, no square root) and left them alone. But an agent costs about 125,000 tokens here even with a single tool call, so nearly all of it is what an agent loads before it starts. The 29 changes left would take about 3.6 million tokens on this one task. That is too much for a method meant to save tokens.
+No agent chose for itself: each named the faster ideas it saw (a grid, no square root) and left them alone. But an agent costs about 125,000 tokens here even with a single tool call, so nearly all of it is what an agent loads before it starts. The 28 changes left would take about 3.5 million tokens on this one task. That is too much for a method meant to save tokens.
