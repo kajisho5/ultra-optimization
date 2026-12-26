@@ -261,7 +261,7 @@ impl Page {
                 let cut = if row == 2 { (b - 6, 4) } else { (b % 3, 3) };
                 piece(self.spots[3 + row], ACROSS, a, 0.8 * stays.max(0.14), (0, 1), cut, 0.42 + 0.58 * stays)
             }
-            // 635 項目の棚。ときどき、どれかが抜き出される
+            // 資料の棚。項目は線の数より多いので、線を全部使って並べる。ときどき、どれかが抜き出される
             7 => {
                 let [x, y, wide, high] = self.spots[6];
                 let two = if self.spots[1][2] < 640.0 { 1 } else { 2 };
@@ -276,7 +276,7 @@ impl Page {
                     dx * (0.42 + 0.34 * odd(i, 23)),
                     tall,
                     LEAN * 0.6,
-                    if i < 635 { 0.32 + 0.4 * odd(i, 27) + 0.6 * out } else { 0.0 },
+                    0.32 + 0.4 * odd(i, 27) + 0.6 * out,
                     0.0,
                     0.0,
                 ]

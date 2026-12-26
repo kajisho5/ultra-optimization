@@ -1,4 +1,4 @@
-# The 635 sources in one line each
+# The 664 sources in one line each
 
 `ultra lookup` reads this file. One line is a number, a title and the lesson. The full texts, in Japanese, are in modern.md and classics.md.
 
@@ -256,6 +256,25 @@
 - modern/11/61 | Just-In-Time, JIT | Tie supply to demand, but level the peaks and keep something in reserve.
 - modern/11/62 | Standardizing Setup Know-How | Write the procedure from one case that worked, fix it at every use, and turn judgment into checks.
 - modern/11/63 | SMED / Single-Minute Exchange of Die | Separate what needs a stop from what can be done before it. Then make batches smaller.
+
+## modern/12 Design notes of new languages
+- modern/12/64 | Goose: What the Remaining Checks Cost | Fake the best case of an improvement and measure it before you start. If the ceiling is low, work on something else.
+- modern/12/65 | Goose: Compact Layouts | Shrink the bytes touched per unit of work: one flat array, u32 indices instead of pointers. Expect nothing on data that is flat already.
+- modern/12/66 | Una: Eliding Proven Checks | Remove a check only if being wrong gives a wrong value, never a bad memory access. Count what you removed, and compare with a build that keeps everything.
+- modern/12/67 | Una: Authenticated Proof Cache | A hash finds damage, not forgery. If whoever is being checked can write the record of passes, sign it or do not trust it.
+- modern/12/68 | Bend 2: LAWS.bend | Write the rules every answer must obey in a file of their own, short enough to read, and do not let the one who writes the code change them.
+- modern/12/69 | bend-cache: Traced Reads | Record what a check really read instead of trusting a hand-written list. Skip the cache for cheap work, and make the last run without it.
+- modern/12/70 | Chelis: Graded Verdicts | Name how each claim was checked: proven for every input, tried on these inputs, or only read. A bare "passed" hides the difference.
+- modern/12/71 | Chelis: Counted Guards | Double the input and watch the growth. Guard a fix with a count of items visited, which a busy machine cannot blur.
+- modern/12/72 | Vow: True Contracts | State what must hold, not what your tool can check. If part of it cannot be checked, say so instead of narrowing the rule.
+- modern/12/73 | Agentic Verified Optimization | Race a program against itself to learn how much the machine wobbles, and distrust smaller gains. At the end, measure the whole program, not the function.
+- modern/12/74 | zerolang: Preregistered Gates | Fix the target, the point to give up and the budget before the first run. Count failures at the full budget, and never average the survivors alone.
+- modern/12/75 | zerolang: Code Alignment | An unrelated edit can shift where a loop sits in memory. If a gain of a few percent disappears when you move code around, it was luck.
+- modern/12/76 | Koka: fip | If nobody else needs the input, reuse its memory in place. Then guard it with a test that counts allocations, so that the next edit cannot bring them back unnoticed.
+- modern/12/77 | Halide: Algorithm and Schedule | Write what one element is in a single place, and vary only the order, tiles and threads around it. Then an experiment with the order cannot damage the formula.
+- modern/12/78 | Futhark: Autotuned Thresholds | If small and large inputs have different winners, keep both and switch by size. Measure the threshold, keep it in one place with the command that measures it, and test on both sides of it.
+- modern/12/79 | Unison: Content-Addressed Code | Before hashing a cache key, normalize away what cannot change the answer, such as the output folder. Test that nothing that matters was removed, and when in doubt, leave it in.
+- modern/12/80 | Truss: Published Evidence | Do an expensive search once and save the result; each time you use it, run only the cheap check that it is still right. If the check fails, fall back to the plain way.
 
 ## classics/1 Search with few tries
 - classics/1 | Egg Drop Problem | When failing is expensive, decide how many failures you can afford, then choose the step size.
@@ -696,3 +715,17 @@
 - classics/372 | Origin of Model-View-Controller | Keep display and input apart from the domain.
 - classics/373 | Origin of Observer | Announce only that something changed, and leave the reaction to the receiver.
 - classics/374 | Patterns as Language Workarounds | Repeated boilerplate signals a missing abstraction or language feature.
+
+## classics/20 Japanese classics and crafts
+- classics/375 | Takebe Katahiro's Computation of Pi | If intermediate values approach the answer in a regular way, read ahead instead of grinding on. Check by other means how many digits are right.
+- classics/376 | Mamakodate | Before you simulate the steps, look for a rule that gets the next answer from a smaller one. The whole simulation may go.
+- classics/377 | Worm-Eaten Arithmetic | Fill in what must be so first; each certainty shrinks the rest. Search only what is left.
+- classics/378 | The Famous Tree Climber | Mistakes come after the hard part, when it looks easy. Put the final tidy-up through the same checks as the first change.
+- classics/379 | Idai: Problems Left for the Next Reader | Leave the open problem in a shape the next person can start on: the rules, the inputs tried and the best so far.
+- classics/380 | Build by the Nature of the Wood | Do not average the data away. Measure its nature (already sorted, few distinct values, short) and choose the method by it.
+- classics/381 | Dismantling Repair and Numbered Tags | Tag every piece with its place before you take things apart. Then parts can be done in any order and still go back the same.
+- classics/382 | Shikinen Sengu: Rebuilding the Shrine | Rebuild from nothing on a schedule, while the old one still works: a build without caches, a restore from backup, a setup from the written steps.
+- classics/383 | Yozume: The Unintended Solution | Before you publish a test, hunt for ways to pass it that you did not intend. Keep each one as an entry that is broken on purpose.
+- classics/384 | Ino Tadataka and the Length of One Degree | A small baseline drowns in error. Measure over a long one, then compare with a value of a different origin.
+- classics/385 | Flag Signals for Rice Prices | Only a few values are urgent. Send those ahead by a light route, with a check mark, and keep the slow route for bad days.
+- classics/386 | Toyama's Medicine Boxes | Place supplies near the point of use ahead of time and top up only what was used. The record of use tells you what to stock.

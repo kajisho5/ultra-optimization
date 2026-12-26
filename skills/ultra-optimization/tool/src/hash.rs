@@ -1,4 +1,6 @@
-//! SHA-256（FIPS 180-4）。答えを比べるのに使う
+//! SHA-256（FIPS 180-4）。答えを比べるのに使う。
+//!
+//! CPU に専用の命令があれば使い、なければ下の `plain` で計算する。どちらも同じ答えになることを、試験で比べる
 
 use std::io::Read;
 
@@ -14,7 +16,7 @@ const K: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-fn block(state: &mut [u32; 8], block: &[u8; 64]) {
+fn plain(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = [0; 64];
     for (to, from) in w.iter_mut().zip(block.as_chunks().0) {
         *to = u32::from_be_bytes(*from);
@@ -38,6 +40,115 @@ fn block(state: &mut [u32; 8], block: &[u8; 64]) {
     }
 }
 
+/// 専用の命令で計算する。この CPU に命令がなければ、何もせずに偽を返す
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+fn quick(state: &mut [u32; 8], blocks: &[[u8; 64]]) -> bool {
+    #[cfg(target_arch = "x86_64")]
+    let able = is_x86_feature_detected!("sha") && is_x86_feature_detected!("sse4.1") && is_x86_feature_detected!("ssse3");
+    #[cfg(target_arch = "aarch64")]
+    let able = std::arch::is_aarch64_feature_detected!("sha2");
+    if able {
+        // SAFETY: 要る命令がこの CPU にあることを、すぐ上で確かめた
+        unsafe { chip::blocks(state, blocks) }
+    }
+    able
+}
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn quick(_: &mut [u32; 8], _: &[[u8; 64]]) -> bool {
+    false
+}
+fn all(state: &mut [u32; 8], blocks: &[[u8; 64]]) {
+    if !quick(state, blocks) {
+        blocks.iter().for_each(|b| plain(state, b));
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+mod chip {
+    use super::K;
+    use std::arch::x86_64::*;
+
+    fn four(words: &[u32]) -> __m128i {
+        let [a, b, c, d] = [words[0], words[1], words[2], words[3]].map(u32::cast_signed);
+        // SAFETY: SSE2 は、x86_64 のどの CPU にもある
+        #[allow(unused_unsafe)]
+        unsafe {
+            _mm_set_epi32(d, c, b, a)
+        }
+    }
+
+    #[target_feature(enable = "sha,sse4.1,ssse3")]
+    pub fn blocks(state: &mut [u32; 8], blocks: &[[u8; 64]]) {
+        // 命令は、状態を (a b e f) と (c d g h) の組で扱う
+        let (low, high) = (_mm_shuffle_epi32::<0xB1>(four(&state[..4])), _mm_shuffle_epi32::<0x1B>(four(&state[4..])));
+        let mut abef = _mm_alignr_epi8::<8>(low, high);
+        let mut cdgh = _mm_blend_epi16::<0xF0>(high, low);
+        for block in blocks {
+            let old = (abef, cdgh);
+            let mut w = [_mm_setzero_si128(); 4];
+            for (to, from) in w.iter_mut().zip(block.as_chunks::<16>().0) {
+                let mut words = [0; 4];
+                words.iter_mut().zip(from.as_chunks().0).for_each(|(to, from)| *to = u32::from_be_bytes(*from));
+                *to = four(&words);
+            }
+            for round in 0..16 {
+                let i = round % 4;
+                if round >= 4 {
+                    let sum = _mm_add_epi32(_mm_sha256msg1_epu32(w[i], w[(i + 1) % 4]), _mm_alignr_epi8::<4>(w[(i + 3) % 4], w[(i + 2) % 4]));
+                    w[i] = _mm_sha256msg2_epu32(sum, w[(i + 3) % 4]);
+                }
+                let sum = _mm_add_epi32(w[i], four(&K[round * 4..]));
+                cdgh = _mm_sha256rnds2_epu32(cdgh, abef, sum);
+                abef = _mm_sha256rnds2_epu32(abef, cdgh, _mm_shuffle_epi32::<0x0E>(sum));
+            }
+            abef = _mm_add_epi32(abef, old.0);
+            cdgh = _mm_add_epi32(cdgh, old.1);
+        }
+        let words = |v: __m128i| [_mm_extract_epi32::<0>(v), _mm_extract_epi32::<1>(v), _mm_extract_epi32::<2>(v), _mm_extract_epi32::<3>(v)].map(i32::cast_unsigned);
+        let ([f, e, b, a], [h, g, d, c]) = (words(abef), words(cdgh));
+        *state = [a, b, c, d, e, f, g, h];
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+mod chip {
+    use super::K;
+    use std::arch::aarch64::*;
+
+    #[target_feature(enable = "sha2")]
+    pub fn blocks(state: &mut [u32; 8], blocks: &[[u8; 64]]) {
+        // SAFETY: 読む先は、どれも 4 語以上ある
+        let four = |words: &[u32; 4]| unsafe { vld1q_u32(words.as_ptr()) };
+        let part = |from: &[u32], at: usize| four(&[from[at], from[at + 1], from[at + 2], from[at + 3]]);
+        let (mut abcd, mut efgh) = (part(state, 0), part(state, 4));
+        for block in blocks {
+            let old = (abcd, efgh);
+            let mut words = [0; 16];
+            for (to, from) in words.iter_mut().zip(block.as_chunks().0) {
+                *to = u32::from_be_bytes(*from);
+            }
+            let mut w = [part(&words, 0), part(&words, 4), part(&words, 8), part(&words, 12)];
+            for round in 0..16 {
+                let i = round % 4;
+                if round >= 4 {
+                    w[i] = vsha256su1q_u32(vsha256su0q_u32(w[i], w[(i + 1) % 4]), w[(i + 2) % 4], w[(i + 3) % 4]);
+                }
+                let sum = vaddq_u32(w[i], part(&K, round * 4));
+                let next = vsha256hq_u32(abcd, efgh, sum);
+                efgh = vsha256h2q_u32(efgh, abcd, sum);
+                abcd = next;
+            }
+            abcd = vaddq_u32(abcd, old.0);
+            efgh = vaddq_u32(efgh, old.1);
+        }
+        // SAFETY: 書く先は 8 語あり、4 語ずつ、重ならずに書く
+        unsafe {
+            vst1q_u32(state.as_mut_ptr(), abcd);
+            vst1q_u32(state.as_mut_ptr().add(4), efgh);
+        }
+    }
+}
+
 /// 全部を読み込むと、このプロセスのメモリが増えて測定が狂うので、少しずつ読む
 pub fn sha256(mut from: impl Read) -> std::io::Result<[u8; 32]> {
     let mut state = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
@@ -53,7 +164,7 @@ pub fn sha256(mut from: impl Read) -> std::io::Result<[u8; 32]> {
         held += n;
         long += n as u64;
         let whole = held - held % 64;
-        buffer[..whole].as_chunks().0.iter().for_each(|b| block(&mut state, b));
+        all(&mut state, buffer[..whole].as_chunks().0);
         buffer.copy_within(whole..held, 0);
         held -= whole;
     }
@@ -62,7 +173,7 @@ pub fn sha256(mut from: impl Read) -> std::io::Result<[u8; 32]> {
     last.push(0x80);
     last.resize((last.len() + 8).next_multiple_of(64) - 8, 0);
     last.extend((long * 8).to_be_bytes());
-    last.as_chunks().0.iter().for_each(|b| block(&mut state, b));
+    all(&mut state, last.as_chunks().0);
     let mut out = [0; 32];
     out.as_chunks_mut().0.iter_mut().zip(state).for_each(|(to, word)| *to = word.to_be_bytes());
     Ok(out)
@@ -70,7 +181,7 @@ pub fn sha256(mut from: impl Read) -> std::io::Result<[u8; 32]> {
 
 #[cfg(test)]
 mod tests {
-    use super::sha256;
+    use super::{all, plain, quick, sha256};
 
     /// `a` を並べたものの答え。別の実装（sha256sum）で出した値で、区切り（64 バイト）の前後を入れてある
     #[rustfmt::skip]
@@ -91,6 +202,30 @@ mod tests {
         assert_eq!(hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         for (n, want) in ROWS {
             assert_eq!(hex(&vec![b'a'; n]), want, "{n}");
+        }
+    }
+    /// 専用の命令と、ふつうの計算が、どの長さでも同じ答えになる。命令のない CPU では、確かめるものがない
+    #[test]
+    fn the_chip_agrees_with_plain_code() {
+        let mut seed = 0x9e37_79b9_u32;
+        let mut random = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        for count in (0..20).chain([257]) {
+            for _ in 0..50 {
+                let start: [u32; 8] = std::array::from_fn(|_| random());
+                let blocks: Vec<[u8; 64]> = (0..count).map(|_| std::array::from_fn(|_| random() as u8)).collect();
+                let (mut slow, mut fast, mut any) = (start, start, start);
+                blocks.iter().for_each(|b| plain(&mut slow, b));
+                all(&mut any, &blocks);
+                assert_eq!(any, slow);
+                if quick(&mut fast, &blocks) {
+                    assert_eq!(fast, slow);
+                }
+            }
         }
     }
 }

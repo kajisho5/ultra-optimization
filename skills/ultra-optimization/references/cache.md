@@ -14,7 +14,7 @@ Hash these in order, with a cryptographic 256-bit hash such as SHA-256, not shor
 2. The content of the executable itself. When the program is fixed, old answers stop being used without further work
 3. The arguments, and the environment variables and settings that change the answer. Treat "not set" and "empty" as different
 4. The content of the input. Path, size and modification time are not ingredients (an overwrite that keeps the time would be missed)
-5. The versions of external tools and libraries in use. If paths or names appear in the answer, include those too
+5. The versions of external tools and libraries in use. If paths or names appear in the answer, include those too. Two folders with the same content are a common trap: the answer of one still points at the other
 
 Write the length of each item before its content. Without that, `ab`+`c` and `a`+`bc` give the same key.
 
@@ -28,13 +28,13 @@ Make it possible to log the list of ingredients, so that you can find out why an
 - Do not store failures, partial results or timeouts. If a key that passed before now fails, delete the old pass too
 - Limit the size and delete the oldest first. A deleted entry may only cost time, never change an answer
 - Provide an off switch (`--no-cache`). Run with it off in CI at least once a day. That is how you find an ingredient missing from the key
-- Do not keep the cache where strangers can write. The hash finds damage, not tampering
+- Do not keep the cache where strangers can write. The hash finds damage, not tampering. That includes the program or agent whose work is being checked: if it can write the record, it can write "passed"
 
 ## Redoing only a part
 
-Split the work into small units and give each its own key. The key of a later unit contains the **hash of the answer** of the unit before it. If an earlier unit is redone but gives the same answer, the later ones need not run.
+Like a carpenter who replaces the rotten foot of a pillar and keeps the rest, choose the joint first: split the work into small units and give each its own key. The key of a later unit contains the **hash of the answer** of the unit before it. If an earlier unit is redone but gives the same answer, the later ones need not run.
 
-Add inputs to the judge's cases that change only the item just before or just after a unit boundary.
+Test that redoing a part gives the same bytes as redoing everything: put `{cache}` into the candidate's `cmd`, and the judge changes the input and compares. Add inputs to the judge's cases that change only the item just before or just after a unit boundary.
 
 For CI and tests, see [ci.md](ci.md). The bundled `ultra ci` takes care of all these rules.
 

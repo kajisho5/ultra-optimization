@@ -7,23 +7,23 @@ fn lookup(args: &[&str]) -> (i32, String) {
     (done.status.code().unwrap(), String::from_utf8(done.stdout).unwrap())
 }
 
-/// README と SKILL.md に書いた 635 項目が、全部引ける。題・教え・本文がそろっていない項目は、ここで数に入らない
+/// README と SKILL.md に書いた 664 項目が、全部引ける。題・教え・本文がそろっていない項目は、ここで数に入らない
 #[test]
 fn every_item_can_be_looked_up() {
     let names = |book| lookup(&["--list", book]).1.lines().map(|l| l.split(' ').next().unwrap().to_string()).collect::<Vec<_>>();
     let all = [names("modern"), names("classics")].concat();
-    assert_eq!(all.len(), 635);
+    assert_eq!(all.len(), 664);
     let mut args = vec!["--full"];
     args.extend(all.iter().map(String::as_str));
     let (code, text) = lookup(&args);
-    assert_eq!((code, text.lines().filter(|l| l.starts_with("### ")).count()), (0, 635));
+    assert_eq!((code, text.lines().filter(|l| l.starts_with("### ")).count()), (0, 664));
     // 章の一覧に出る数も、合わせて同じ
     let counts = lookup(&["--list"]).1.lines().map(|l| l.rsplit('(').next().unwrap().trim_end_matches(')').parse::<usize>().unwrap()).sum::<usize>();
-    assert_eq!(counts, 635);
+    assert_eq!(counts, 664);
     // index.md に、資料にない番号や重なりがない。手順ごとの型も、同じ題と教えを使う
     let index = include_str!("../../references/index.md");
     let lines: std::collections::HashSet<_> = index.lines().filter(|l| l.starts_with("- ")).collect();
-    assert_eq!((lines.len(), index.matches("\n- ").count()), (635, 635));
+    assert_eq!((lines.len(), index.matches("\n- ").count()), (664, 664));
     include_str!("../../references/patterns.md").lines().filter(|l| l.starts_with("- ")).for_each(|l| assert!(lines.contains(l), "{l}"));
 }
 

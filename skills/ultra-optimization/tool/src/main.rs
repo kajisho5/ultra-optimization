@@ -3,6 +3,7 @@
 mod card;
 mod ci;
 mod conf;
+mod count;
 #[allow(dead_code)] // ロゴとホームページだけが使うものもある
 mod draw;
 mod hash;
@@ -19,8 +20,9 @@ const HELP: &str = "\
 Usage:
   ultra race race.toml     race candidates: right first, then fast, then lean. Format: ultra race --help
   ultra ci ci.toml         run checks, skipping those that passed and have not changed. Format: ultra ci --help
+  ultra count -- COMMAND   run a build or a test, and count compilations that ran more than once. Help: ultra count --help
   ultra busy -- COMMAND    run a build or a test so that it never overlaps a timing
-  ultra lookup WORD WORD   find a pattern among 635 classic and modern sources. Help: ultra lookup --help
+  ultra lookup WORD WORD   find a pattern among 664 classic and modern sources. Help: ultra lookup --help
   ultra --version";
 
 /// 標準出力に 1 行書く。受け手が先に閉じたとき（`| head` など）は、そこで静かに終わる
@@ -52,6 +54,10 @@ fn option(args: &mut Vec<String>, name: &str) -> Option<String> {
 fn number<T: std::str::FromStr>(args: &mut Vec<String>, name: &str) -> Option<T> {
     option(args, name).map(|value| value.parse().unwrap_or_else(|_| misuse(&format!("{name} needs a number, not {value}"))))
 }
+/// `1 case`、`3 cases`
+fn many(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
 fn flag(args: &mut Vec<String>, name: &str) -> bool {
     let before = args.len();
     args.retain(|a| a != name);
@@ -65,7 +71,15 @@ fn no_more_options(args: &[String]) {
 }
 
 fn main() -> ExitCode {
-    let mut args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    if let Some(code) = count::stand_in() {
+        // Windows の終了コードは 32 ビットある
+        std::process::exit(code);
+    }
+    let raw: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if raw.first().is_some_and(|a| a == "count") {
+        return ExitCode::from(count::main(raw[1..].to_vec()));
+    }
+    let mut args: Vec<String> = raw.iter().map(|a| a.to_string_lossy().into_owned()).collect();
     let command = if args.is_empty() { String::new() } else { args.remove(0) };
     ExitCode::from(match command.as_str() {
         "race" => race::main(args),
