@@ -1,28 +1,28 @@
-# 出どころと、新しい言語・コンパイラの採用判断
+# Where this comes from, and whether to adopt new languages and compilers
 
-製品のコードは Rust など安定した言語で書き、下の4つからは考え方だけを取り入れる。
+Write product code in a stable language such as Rust, and take only the ideas from the four projects below.
 
-2026-12-25 に各リポジトリを読んで書いた。どれも動きが速いので、使うか決める前に README・LICENSE・最新リリースを読み直す。
+Written on 25 December 2026 after reading each repository. All of them move fast, so read the README, the LICENSE and the latest release again before you decide to use one.
 
-## この手順に取り入れたもの
+## What this method took from them
 
-| 出どころ | もとの仕組み | この手順での使い方 |
+| Origin | How it works there | How it is used here |
 |---|---|---|
-| Rattle（`skills/rattle/references/large.md`、`examples/zlib`） | 遅くて短い参照実装を仕様にし、速い実装が同じ仕様を満たすことを証明する。探索などの「当てずっぽう」は証明の外に出し、結果だけを調べる。最後にわざとバグを入れて試す | 合格条件、参照実装、わざと壊した実装 |
-| Blood（`AGENTS.md`、`docs/guide/perf.md`、`tools/`） | 速さの前に計測。保存した記録や相手と比べる。種を固定した乱数テストと、失敗の再現。悪くなる方向だけ止める基準値 | 交互に走らせる判定、記録、上限は下げるだけ |
-| Blood の CI（`.github/workflows/ci.yml`） | 変わったファイルから、走らせる仕事を選ぶ。判断できないときは全部走らせる。PR は保存した結果を読むだけで、書くのは本流のブランチだけ | `ultra ci`。選び方は、ファイルの一覧ではなく中身のキーにした |
-| Trust（リリースノート） | 証明できない検査は「実行時に確かめた」と分けて示し、「証明済み」とは書かない | 確かめた範囲と、いない範囲を分けた報告 |
-| whizzler（`docs/usage-and-store.md`、`docs/security-and-integrity.md`、`crates/whizzler-cargo-driver/src/keys`） | 中身で作ったキーで前の結果を使い、変わった関数だけ差し替え、だめなら全部作る。保存データにはハッシュを付け、少しでも怪しければ普通に作り直す。大きさと更新時刻が同じ編集も試験に入れる | 手順5「やらなくてよい計算を先に消す」と、判定スクリプトの `{cache}` の検査 |
+| Rattle (`skills/rattle/references/large.md`, `examples/zlib`) | A slow, short reference is the specification, and the fast implementation is proven to meet it. Guesswork such as search stays outside the proof, and only its result is checked. At the end, a bug is planted on purpose | The rules, the reference, the implementation broken on purpose |
+| Blood (`AGENTS.md`, `docs/guide/perf.md`, `tools/`) | Measure before making it faster. Compare with stored records and rivals. Random tests with a fixed seed, and failures that can be reproduced. Baselines that stop only changes for the worse | A judge that alternates the runs, records, limits that only go down |
+| Blood's CI (`.github/workflows/ci.yml`) | Picks the jobs to run from the changed files. Runs everything when it cannot decide. Pull requests only read stored results, and only the main branch writes them | `ultra ci`. It chooses by a key made from content, not by a list of files |
+| Trust (release notes) | Shows checks that cannot be proven separately, as "checked at run time", and does not call them "proven" | A report that separates what was checked from what was not |
+| whizzler (`docs/usage-and-store.md`, `docs/security-and-integrity.md`, `crates/whizzler-cargo-driver/src/keys`) | Reuses earlier results by keys made from content, replaces only the functions that changed, and builds everything if that fails. Stored data carries a hash, and at the slightest doubt it is rebuilt. Edits that keep size and modification time are part of the tests | Step 5, "First remove work that need not be done", and the judge's `{cache}` checks |
 
-## 使ってよいか
+## May you use them?
 
-| | 正体 | ライセンス | 製品に使えるか |
+| | What it is | License | Fit for products? |
 |---|---|---|---|
-| Rattle（anthropics/rattle） | 証明つきの Rust 風言語 | Apache-2.0 | 使わない。README が研究用・保守なし・本番禁止と明記。対象は x86-64 Linux だけ |
-| Blood（anomalyco/blood） | 増分検査とテストが速い、新しいシステム言語 | MIT | まだ使わない。README が pre-alpha、1.0 まで互換なし、所有権の検査に既知の穴ありと明記。暗号とTLSは監査なしで、本番では使わないよう書かれている。Windows は実験段階 |
-| Trust（alabsystems/trust） | Rust に証明を足したコンパイラ | PolyForm Noncommercial 1.0.0 | 仕事では使えない（商用は別契約）。ソースは非公開で、公開リポにあるのは説明とリリースノートだけ |
-| whizzler（WhizzleWhizzle/whizzler） | LLVM を使わない Rust コンパイラと共有キャッシュ | Apache-2.0 | 考え方だけ取り入れ、本体は様子を見る。beta。公称値は作者の計測。スタック保護などの防御機能が未実装 |
+| Rattle (anthropics/rattle) | A Rust-like language with proofs | Apache-2.0 | No. Its README says it is for research, not maintained and not for production. x86-64 Linux only |
+| Blood (anomalyco/blood) | A new systems language with fast incremental checking and tests | MIT | Not yet. Its README says pre-alpha, no compatibility before 1.0, and known holes in the ownership checks. Cryptography and TLS are unaudited and not to be used in production. Windows is experimental |
+| Trust (alabsystems/trust) | A compiler that adds proofs to Rust | PolyForm Noncommercial 1.0.0 | Not for work (commercial use needs a separate contract). The source is closed; the public repository holds only documentation and release notes |
+| whizzler (WhizzleWhizzle/whizzler) | A Rust compiler without LLVM, and a shared cache | Apache-2.0 | Take the ideas, and wait with the program itself. Beta. The published numbers are the author's own. Protections such as stack protection are not implemented |
 
-## 画面つきアプリのメモリ
+## Memory of apps with a screen
 
-Web 画面を使うアプリ（Tauri、Electron）を、画面も自前で描くアプリに替えてメモリが大きく減った、という報告がある。効いているのは主に「ブラウザ部品を積まないこと」と考えられ、言語を替えただけでは同じにならない（推測。自分のアプリで、ブラウザ部品の分とそれ以外を分けて測って確かめる）。替える前に、日本語入力、読み上げ、対象OSでの安定、作り直しの手間を確かめる。
+There is a report that memory dropped a lot when an app with a web screen (Tauri, Electron) was replaced by one that also draws its own screen. The main reason is probably that it no longer carries a browser component, so changing only the language will not give the same result. (This is a guess. Measure the browser component and the rest separately in your own app.) Before you switch, check text input for Japanese and similar languages, screen readers, stability on the systems you support, and the effort of the rewrite.

@@ -16,7 +16,7 @@ files = ["site/draw"]
 name = "まとめる処理の警告"
 before = [["rustup", "toolchain", "install", "1.101.0", "--profile", "minimal", "--component", "clippy", "--target", "wasm32-unknown-unknown"]]
 cmd = ["cargo", "+1.101.0", "clippy", "--all-targets", "--manifest-path", "site/make/Cargo.toml", "--", "-D", "warnings"]
-files = ["site/make", "brand/Cargo.toml", "brand/src"]
+files = ["site/make", "brand/Cargo.toml", "brand/src", "skills/ultra-optimization/tool/src/draw", "skills/ultra-optimization/tool/src/card.rs"]
 
 [[check]]
 name = "ホームページを作って、重さと、送ったときのずれを見る"
@@ -25,4 +25,4 @@ before = [
   ["npm", "install", "--global", "--no-fund", "--no-audit", "binaryen@134.0.0"],
 ]
 cmd = ["cargo", "+1.101.0", "test", "--release", "--manifest-path", "site/make/Cargo.toml"]
-files = ["site", "brand/Cargo.toml", "brand/src", "brand/social-preview.png"]
+files = ["site", "brand/Cargo.toml", "brand/src", "skills/ultra-optimization/tool/src/draw", "skills/ultra-optimization/tool/src/card.rs", "brand/social-preview.png"]

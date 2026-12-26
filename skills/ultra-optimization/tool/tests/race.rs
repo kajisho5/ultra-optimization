@@ -37,7 +37,7 @@ fn race(at: &Path, entries: &[&str], cases: &[usize], more: &[&str]) -> Seen {
     }
     for (i, long) in cases.iter().enumerate() {
         // 速さは、最後のケースだけで測る
-        conf += &format!("[[case]]\nname = \"{long} バイト\"\nin = \"{long}.bin\"\ntime = {}\n", i + 1 == cases.len());
+        conf += &format!("[[case]]\nname = \"{long} bytes\"\nin = \"{long}.bin\"\ntime = {}\n", i + 1 == cases.len());
     }
     fs::write(at.join("race.toml"), conf).unwrap();
     ultra(at, &[&["race", "race.toml"], more].concat())
@@ -61,30 +61,30 @@ impl Seen {
 fn fair_race() {
     let at = folder("fair");
     let seen = race(&at, &["right", "slow", "!broken"], &[0, 4096, 100], &["--log", "log.jsonl"]);
-    seen.says(0, &["right: 正しい", "slow: 正しい", "broken: わざと壊した実装を見つけた（4096 バイト: 答えが違う）", "速さ（4 往復の中央値、相手は right", " 倍 遅い"]);
+    seen.says(0, &["right: correct", "slow: correct", "broken: caught, as it should be (4096 bytes: wrong answer)", "Speed (median of 4 rounds, against right", "x slower"]);
     let log = fs::read_to_string(at.join("log.jsonl")).unwrap();
-    assert!(log.contains("\"disqualified\": [\"broken\"]") && log.contains("倍 遅い\"}]}\n"), "{log}");
+    assert!(log.contains("\"disqualified\": [\"broken\"]") && log.contains("x slower\"}]}\n"), "{log}");
 
     // 相手を変えると、勝ち負けが入れかわる
-    race(&at, &["right", "slow", "!broken"], &[4096, 100], &["--against", "slow", "--only", "right"]).says(0, &["相手は slow", " 倍 速い"]);
+    race(&at, &["right", "slow", "!broken"], &[4096, 100], &["--against", "slow", "--only", "right"]).says(0, &["against slow", "x faster"]);
 }
 
 /// 間違いが出るケースがなければ、わざと壊した実装を見逃す。それを合格にしない
 #[test]
 fn a_soft_judge_is_a_failure() {
     let at = folder("soft");
-    race(&at, &["right", "!broken"], &[0, 100], &["--check"]).says(1, &["broken: 見逃した。ケースが足りないので、先に足す"]);
-    race(&at, &["right"], &[100], &["--check"]).says(0, &["わざと壊した実装（broken = true）がないので"]);
+    race(&at, &["right", "!broken"], &[0, 100], &["--check"]).says(1, &["broken: slipped through. Add cases before anything else"]);
+    race(&at, &["right"], &[100], &["--check"]).says(0, &["no entry is broken on purpose (broken = true)"]);
 }
 
 #[test]
 fn wrong_answers_do_not_race() {
     let at = folder("wrong");
     let seen = race(&at, &["right", "broken", "exits", "stdout"], &[0, 100, 4096], &[]);
-    seen.says(1, &["broken: 失格 1 ケース  例 4096 バイト: 答えが違う", "exits: 失格 1 ケース  例 0 バイト: 終わり方が違う（3）", "stdout: 正しい"]);
-    let (_, speed) = seen.out.split_once("速さ").unwrap();
+    seen.says(1, &["broken: disqualified, 1 failure, e.g. 4096 bytes: wrong answer", "exits: disqualified, 1 failure, e.g. 0 bytes: wrong exit code (3)", "stdout: correct"]);
+    let (_, speed) = seen.out.split_once("Speed").unwrap();
     assert!(speed.contains("stdout ") && !speed.contains("broken ") && !speed.contains("exits "), "{speed}");
-    race(&at, &["right", "hangs"], &[100], &["--check", "--timeout", "0.5"]).says(1, &["終わり方が違う（時間切れ）  0.5 秒で打ち切り"]);
+    race(&at, &["right", "hangs"], &[100], &["--check", "--timeout", "0.5"]).says(1, &["wrong exit code (timeout)  stopped after 0.5 s"]);
 }
 
 /// 古い結果や壊れた結果を答えるキャッシュは、必ず見つける
@@ -92,7 +92,7 @@ fn wrong_answers_do_not_race() {
 fn stale_and_damaged_caches() {
     let at = folder("cache");
     let seen = race(&at, &["right", "keeps", "!trusts-time", "!trusts-file"], &[0, 100], &[]);
-    seen.says(0, &["keeps: 正しい", "trusts-time: わざと壊した実装を見つけた（100 バイト: 0 バイト目を変えたのに、古い結果を使った）", "trusts-file: わざと壊した実装を見つけた（0 バイト: 保存データが切れたのに、そのまま使った）", "keeps（2回目）"]);
+    seen.says(0, &["keeps: correct", "trusts-time: caught, as it should be (100 bytes: used an old result although byte 0 had changed)", "trusts-file: caught, as it should be (0 bytes: used stored data that was cut short)", "keeps (2nd run)"]);
 }
 
 /// スレッドの数を変えると答えが変わる候補は、必ず見つける
@@ -102,8 +102,8 @@ fn threads() {
     let cores = std::thread::available_parallelism().unwrap().get();
     // 100 も 4096 も 2 では割り切れるが、3 では余る
     let seen = race(&at, &["right", "spreads", "!drops"], &[0, 100, 4096], &[]);
-    seen.says(0, &["spreads: 正しい", "drops: わざと壊した実装を見つけた（100 バイト: 3 スレッドの 1 回目で答えが変わった）", &format!("spreads（{cores} スレッド）")]);
-    assert_eq!(seen.out.contains("spreads（1 スレッド）"), cores > 1, "{}", seen.out);
+    seen.says(0, &["spreads: correct", "drops: caught, as it should be (100 bytes: the answer changed on run 1 with 3 threads)", &format!("spreads ({cores} thread")]);
+    assert_eq!(seen.out.contains("spreads (1 thread)"), cores > 1, "{}", seen.out);
 }
 
 /// 1 回目は正しくても、走らせるたびに答えが変わる候補は、計測中か --repeat で見つける
@@ -112,15 +112,15 @@ fn answers_that_change() {
     let at = folder("wavers");
     // 答え合わせで 1 回、捨てる 1 回目で 1 回。7 回目は、計測の 5 往復目
     let seen = race(&at, &["right", "wavers"], &[100], &["--rounds", "6", "--log", "log.jsonl"]);
-    seen.says(1, &["wavers: 正しい", "wavers: 失格  100 バイト: 計測の 5 往復目で、wavers の答えが変わった"]);
+    seen.says(1, &["wavers: correct", "wavers: disqualified, 100 bytes: the answer of wavers changed in timing round 5"]);
     assert!(fs::read_to_string(at.join("log.jsonl")).unwrap().contains("\"disqualified\": [\"wavers\"]"));
-    race(&at, &["right", "wavers-soon"], &[100], &["--check"]).says(0, &["wavers-soon: 正しい"]);
-    race(&at, &["right", "wavers-soon"], &[100], &["--check", "--repeat", "4"]).says(1, &["wavers-soon: 失格 1 ケース  例 100 バイト: 3 回目で答えが変わった"]);
+    race(&at, &["right", "wavers-soon"], &[100], &["--check"]).says(0, &["wavers-soon: correct"]);
+    race(&at, &["right", "wavers-soon"], &[100], &["--check", "--repeat", "4"]).says(1, &["wavers-soon: disqualified, 1 failure, e.g. 100 bytes: the answer changed on run 3"]);
 
     // 揺れているのが参照実装なら、そう知らせる
     let at = folder("wavers-first");
     fs::write(at.join("100.wavers"), "xxxxxx").unwrap();
-    race(&at, &["wavers", "right"], &[100], &["--check"]).says(1, &["wavers: 失格 1 ケース  例 100 バイト: 参照実装の答えが、走らせるたびに変わる"]);
+    race(&at, &["wavers", "right"], &[100], &["--check"]).says(1, &["wavers: disqualified, 1 failure, e.g. 100 bytes: the reference answers differently each time"]);
 }
 
 #[test]
@@ -137,12 +137,25 @@ fn memory_is_measured() {
 #[test]
 fn mistakes_in_the_settings() {
     let at = folder("mistakes");
-    race(&at, &["!broken", "right"], &[100], &[]).says(2, &["設定の誤り: 先頭の [[entry]] は参照実装にしてください"]);
-    race(&at, &["right"], &[100, 5], &[]).says(2, &["設定の誤り: 5 バイト の in が見つかりません: 5.bin"]);
-    race(&at, &["right"], &[100], &["--rounds", "3"]).says(2, &["rounds は 4 以上"]);
-    race(&at, &["right"], &[100], &["--against", "v9"]).says(2, &["--against v9 という候補はありません"]);
-    race(&at, &["right"], &[100], &["--fast"]).says(2, &["知らない指定です: --fast"]);
-    ultra(&at, &["race"]).says(2, &["race.toml を 1 つだけ"]);
+    race(&at, &["!broken", "right"], &[100], &[]).says(2, &["bad settings: the first [[entry]] must be the reference"]);
+    race(&at, &["right"], &[100, 5], &[]).says(2, &["bad settings: in of 5 bytes not found: 5.bin"]);
+    race(&at, &["right"], &[100], &["--rounds", "3"]).says(2, &["rounds must be 4 or more"]);
+    race(&at, &["right"], &[100], &["--against", "v9"]).says(2, &["--against v9: no such entry"]);
+    race(&at, &["right"], &[100], &["--fast"]).says(2, &["unknown option: --fast"]);
+    ultra(&at, &["race"]).says(2, &["name one race.toml"]);
     fs::write(at.join("race.toml"), "rounds = 4\nrounds = 5\n").unwrap();
-    ultra(&at, &["race", "race.toml"]).says(2, &["2 行目: rounds が 2 回書いてあります"]);
+    ultra(&at, &["race", "race.toml"]).says(2, &["line 2: rounds is there twice"]);
+}
+
+/// 速いのに間違えた候補にだけ、カードを出す。わざと壊した実装、遅い候補、正しい候補には出さない
+#[test]
+fn red_card() {
+    let at = folder("card");
+    let card = at.join("red-card.png");
+    race(&at, &["slow", "right", "!broken"], &[4096, 100], &["--card", "--rounds", "4"]).says(0, &["no red card"]);
+    race(&at, &["right", "exits"], &[0, 100], &["--card"]).says(1, &["no red card"]);
+    assert!(!card.exists());
+    race(&at, &["slow", "cheats"], &[4096, 100], &["--card"]).says(1, &["red card: ", "wrong in 1 of 2 cases"]);
+    assert!(fs::read(&card).unwrap().starts_with(b"\x89PNG"));
+    race(&at, &["slow", "cheats"], &[100], &["--card", "--check"]).says(2, &["--card needs timings"]);
 }

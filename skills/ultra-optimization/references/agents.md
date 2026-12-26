@@ -1,62 +1,63 @@
-# エージェントを並列で競わせる
+# Agents that compete in parallel
 
-速くなるのは、案を作る時間。計測は順番待ちになるので、増やしても「1 ＋ 作る時間 ÷ 測る時間」体で頭打ちになる（作るのに10分、測るのに2分なら6体）。使用量は数に比例して増えるので、何体で始めるかを人に伝えてから始める。
+What gets faster is building the ideas. Measuring means waiting in line, so more agents stop helping at about "1 + time to build ÷ time to measure" of them (6, if building takes 10 minutes and measuring 2). Usage grows with their number, so tell the person how many you will start before you do.
 
-## 分ける前に、親が済ませること
+## What the parent finishes before splitting up
 
-合格条件、参照実装、`race.toml`、わざと壊した実装。判定が壊した実装を見つける所まで確かめて、コミットする。ここが固まる前に分けると、全員がやり直しになる。
+The rules, the reference, `race.toml` and the implementation broken on purpose. Make sure that the judge catches the broken one, and commit. Split up before this is settled, and everyone has to start over.
 
-次に、試す案を並べ、**触る関数が重ならないもの**を1体に1つずつ割り当てる。同じ関数への別案を競わせるなら、勝った1つだけを採ると先に決める。
+Then list the ideas to try, and give each agent one of those that **touch different functions**. If you want rival ideas for the same function to compete, decide first that only the one that wins is taken.
 
-## 衝突を防ぐ
+## Preventing collisions
 
-| 衝突するもの | 防ぎ方 |
+| What collides | How to prevent it |
 |---|---|
-| ファイルの書き換え | 1体に1つ、別のフォルダ（git worktree）とブランチ |
-| ビルドの出力 | フォルダごとに分かれる。`CARGO_TARGET_DIR` などで共有しない |
-| 速さの計測 | `ultra race` は、同じ機械で1つずつしか測らない。答え合わせは同時に進む |
-| 計測中のビルドや試験 | `ultra busy -- cargo build --release` のように走らせる。計測中は待ち、走っている間は計測を待たせる |
-| 判定・参照実装・テスト | 親だけが直す |
-| ポート、データベース、決まった名前の一時ファイル | 1体ごとに、違う番号と名前を渡す |
+| Edits to files | A separate folder (git worktree) and branch for each agent |
+| Build output | Separate, because the folders are. Do not share it with `CARGO_TARGET_DIR` or the like |
+| Timing | `ultra race` times only one race at a time on a machine. Comparing answers goes on at the same time |
+| Builds and tests during timing | Run them as `ultra busy -- cargo build --release`. That waits while something is being timed, and makes the timing wait while it runs |
+| The judge, the reference and the tests | Only the parent edits them |
+| Ports, databases, temporary files with a fixed name | Give each agent its own numbers and names |
 
 ```bash
-git worktree add ../work-v3 -b ultra/v3 <今の1位のコミット>
+git worktree add ../work-v3 -b ultra/v3 <commit of the current best>
 ```
 
-Claude Code の Agent なら `isolation: worktree` でも分かれる。ただし出発点は、親が今いる所ではなく既定のブランチになる（[公式の説明](https://code.claude.com/docs/en/sub-agents)）。最初に `git switch -c ultra/v3 <今の1位のコミット>` をさせる。
+With Claude Code's Agent, `isolation: worktree` separates them too. But it starts from the default branch, not from where the parent is ([documentation](https://code.claude.com/docs/en/sub-agents)). Have the agent run `git switch -c ultra/v3 <commit of the current best>` first.
 
-計測の順番待ちは、同じ機械で一時フォルダ（`TMPDIR`）を共有しているエージェントどうしで効く。別のコンテナや別の機械で測った数字は、比べない。
+Waiting in line works among agents that share the temporary folder (`TMPDIR`) on the same machine. Do not compare numbers measured in another container or on another machine.
 
-## 渡す指示
+## What to tell each agent
 
 ```
-作業する所：../work-v3（ほかのフォルダは読むだけ）
-出発点：<今の1位のコミット>。ブランチは ultra/v3
-試す変更は1つ：<どの関数の、何を変えるか>
-触らないもの：参照実装、race.toml、わざと壊した実装、テスト
-ビルド：ultra busy -- <ビルドのコマンド>
-確かめ方：ultra race race.toml --check が通るまで直し、通ったら --against <1位> --only v3 で測る
-終わり方：コミットして、変えた点・測った数字・うまくいかなかったことを報告する。
-　　　　　合格条件をゆるめたくなったら、直さずに理由を報告する
+Work in: ../work-v3 (only read the other folders)
+Start from: <commit of the current best>. The branch is ultra/v3
+Try exactly one change: <which function, and what to change in it>
+Do not touch: the reference, race.toml, the implementation broken on purpose, the tests
+Command: <full path of ultra>, written as ultra below
+Build: ultra busy -- <build command>
+Check: fix it until ultra race race.toml --check passes, then measure with --against <best> --only v3
+Finish: commit, and report what you changed, the numbers, and what did not work.
+        If you feel like loosening a rule, do not; report why instead
 ```
 
-## 合流は、親が1人でする
+## Only the parent merges
 
-1. 全員が終わるのを待つ。途中の数字は、`ultra busy` を通していない仕事と重なっているかもしれないので、目安にとどめる
-2. 全候補を1つの `race.toml` に並べ（`cmd = ["../work-v3/target/release/app", …]`）、担当に見せていない入力を足して、1回の `ultra race` で測り直す（足し方は [relay.md](relay.md)）
-3. 一番速いものを取り込み、新しい1位にする
-4. 残りの勝者を1つずつ、新しい1位に載せて（`git cherry-pick`）測る。別々に速かった変更も、合わせると差なしになることがある。差なしなら捨てる
-5. 使い終わったフォルダとブランチを消す（`git worktree remove`、`git branch -d`）
+1. Wait until everyone is done. Numbers from along the way are only a hint, because they may overlap with work that did not go through `ultra busy`
+2. Put all candidates into one `race.toml` (`cmd = ["../work-v3/target/release/app", …]`), add inputs the agents have not seen, and measure again in a single `ultra race` ([relay.md](relay.md) tells you how to add them)
+3. Take in the fastest. It is the new best
+4. Put the other winners on top of the new best one at a time (`git cherry-pick`) and measure. Changes that were fast on their own can make no difference together. If so, drop them
+5. Remove the folders and branches you no longer need (`git worktree remove`, `git branch -d`)
 
-報告を鵜呑みにしない。「速くなった」も「効かなかった」も、親の計測で決める。
+Do not take reports at their word. Both "it got faster" and "it did not help" are decided by the parent's measurement.
 
-## 実測（2026-12-26、Intel Xeon 2.1GHz・2スレッドの仮想マシン）
+## Measured (26 December 2026, virtual machine with 2 threads of an Intel Xeon at 2.1 GHz)
 
-同じ競走を2つ同時に始めた。候補 v1 は2スレッドを使い、1つだけで測ると 1.79倍。
+The same race was started twice at once. Candidate v1 uses 2 threads, and is 1.79 times as fast when measured alone.
 
-| | 1つ目の判定 | 2つ目の判定 |
+| | First race | Second race |
 |---|---|---|
-| 順番待ちあり | 1.79倍 速い | 1.80倍 速い |
-| 順番待ちなし | 0.98倍 **差なし** | 0.99倍 **差なし** |
+| Waiting in line | 1.79×, faster | 1.80×, faster |
+| Not waiting | 0.98×, **no difference** | 0.99×, **no difference** |
 
-重なっただけで、良い案が「効かない」と判定されて捨てられる。
+Just by overlapping, a good idea is judged useless and thrown away.

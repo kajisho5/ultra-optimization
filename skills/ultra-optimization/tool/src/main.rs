@@ -1,7 +1,10 @@
 //! ultra-optimization のツール。外部ライブラリは使わない
 
+mod card;
 mod ci;
 mod conf;
+#[allow(dead_code)] // ロゴとホームページだけが使うものもある
+mod draw;
 mod hash;
 mod judge;
 mod lookup;
@@ -13,11 +16,11 @@ use std::io::Write;
 use std::process::ExitCode;
 
 const HELP: &str = "\
-使い方:
-  ultra race race.toml     候補を競わせ、正しさ → 速さ → メモリの順に判定する。書式は ultra race --help
-  ultra ci ci.toml         検査を走らせる。前に合格した時から何も変わっていない検査は飛ばす。書式は ultra ci --help
-  ultra busy -- コマンド   ビルドや試験を、速さの計測と重ならないように走らせる
-  ultra lookup 語 語       古典と現代の一次資料 635 項目から、使える型を引く。使い方は ultra lookup --help
+Usage:
+  ultra race race.toml     race candidates: right first, then fast, then lean. Format: ultra race --help
+  ultra ci ci.toml         run checks, skipping those that passed and have not changed. Format: ultra ci --help
+  ultra busy -- COMMAND    run a build or a test so that it never overlaps a timing
+  ultra lookup WORD WORD   find a pattern among 635 classic and modern sources. Help: ultra lookup --help
   ultra --version";
 
 /// 標準出力に 1 行書く。受け手が先に閉じたとき（`| head` など）は、そこで静かに終わる
@@ -44,10 +47,10 @@ fn option(args: &mut Vec<String>, name: &str) -> Option<String> {
     if let Some((_, value)) = found.split_once('=') {
         return Some(value.into());
     }
-    if at < args.len() { Some(args.remove(at)) } else { misuse(&format!("{name} のあとに、値を書いてください")) }
+    if at < args.len() { Some(args.remove(at)) } else { misuse(&format!("{name} needs a value")) }
 }
 fn number<T: std::str::FromStr>(args: &mut Vec<String>, name: &str) -> Option<T> {
-    option(args, name).map(|value| value.parse().unwrap_or_else(|_| misuse(&format!("{name} には数を書いてください: {value}"))))
+    option(args, name).map(|value| value.parse().unwrap_or_else(|_| misuse(&format!("{name} needs a number, not {value}"))))
 }
 fn flag(args: &mut Vec<String>, name: &str) -> bool {
     let before = args.len();
@@ -57,7 +60,7 @@ fn flag(args: &mut Vec<String>, name: &str) -> bool {
 /// 残った中に、知らない `--名前` がないか
 fn no_more_options(args: &[String]) {
     if let Some(unknown) = args.iter().find(|a| a.starts_with("--")) {
-        misuse(&format!("知らない指定です: {unknown}（--help で使い方が出ます）"));
+        misuse(&format!("unknown option: {unknown} (see --help)"));
     }
 }
 

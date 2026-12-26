@@ -33,6 +33,9 @@ fn main() {
     match kind {
         "right" => {}
         "slow" => thread::sleep(Duration::from_millis(60)),
+        // slow より速いが、4096 バイトのときだけ間違える
+        "cheats" if data.len() == 4096 => answer.push('!'),
+        "cheats" => {}
         "hangs" => thread::sleep(Duration::from_secs(20)),
         "big" => {
             hint::black_box(vec![1u8; 96 << 20]);

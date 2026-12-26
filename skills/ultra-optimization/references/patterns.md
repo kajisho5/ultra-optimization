@@ -1,118 +1,118 @@
-# 手順ごとの型（`ultra lookup --step` が読む。1行＝番号、題、ここでの使い方）
+# Patterns for each step (read by `ultra lookup --step`)
 
-## 1. 直す場所を決める
-- classics/246 パレートの法則｜分布を測り、支配的な所から手を付ける
-- classics/128 Amdahlの法則｜占める割合から、速くなる上限を先に計算する
-- classics/45 最大流・最小カット｜詰まっている所以外を太くしても、全体は増えない
-- classics/322 利用率法則｜いちばん使われている資源の仕事を減らす
-- classics/124 キャッシュ局所性｜計算量が同じでも、メモリの触り方で桁が変わる
-- classics/273 レイテンシ数値の桁感覚｜どの層を何回またぐかで、まず桁を見積もる
-- classics/325 テールアットスケールとヘッジドリクエスト｜平均ではなく、遅いほうの端で見る
-- classics/326 コーディネイテッドオミッション｜測り方が、相手の停止と一緒に止まっていないか
-- modern/5/23 測定で常識を疑うブログ｜測った条件と方法まで確かめる
+## 1. Decide where to work
+- classics/246 | Pareto Principle | Measure the distribution and start with what dominates.
+- classics/128 | Amdahl's Law | Work out the best possible speedup from the share of the time, before starting.
+- classics/45 | Max Flow / Min Cut | Widening anything but the bottleneck adds nothing.
+- classics/322 | Utilization Law | Cut the demand on the busiest resource first.
+- classics/124 | Cache Locality | The same operation count can differ tenfold by how memory is touched.
+- classics/273 | Latency Numbers Every Programmer Should Know | First count how many times you cross which layer. Then measure what matters yourself.
+- classics/325 | The Tail at Scale / Hedged Requests | Design for the slow end, not the average. The more you fan out, the more often you hit it.
+- classics/326 | Coordinated Omission | Check that your measurement does not pause together with what it measures.
+- modern/5/23 | Dan Luu's Blog | Measure, or go to the source, before believing. Check the conditions and the method too.
 
-## 2. 合格条件を書く
-- classics/183 水を頼んだ男と銃｜頼まれた手段の裏にある、本当の目的を確かめる
-- modern/5/25 レガシーコード改善ガイド｜正しい動きではなく、今の動きを先にテストで固定する
-- classics/244 ハイラムの法則｜保証していない動作にも、誰かが依存している
-- classics/243-2 チェスタトンのフェンス｜変なコードは、理由を調べてから消す
-- classics/37 型システムと不変条件｜ありえない状態を、型で書けなくする
-- classics/40-1 ループ不変条件｜間違えやすいループは、変わらない条件を先に書く
-- modern/3/25 頑健性の原則｜寛容さは「推測して受け入れる」ことではない
+## 2. Write down the rules
+- classics/183 | Man Asks for Water, Bartender Points a Gun | Find the real purpose behind the requested means.
+- modern/5/25 | Working Effectively with Legacy Code | Before changing code, pin its current behavior with tests. If you cannot, find a seam first.
+- classics/244 | Hyrum's Law | Someone depends on behavior you never promised. Hide it, or randomize it early.
+- classics/243-2 | Chesterton's Fence | Find out why the odd code is there before removing it, and write the reason if it stays.
+- classics/37 | Type Systems as Invariants | Make illegal states impossible to express, and runtime checks fall away.
+- classics/40-1 | Loop Invariant | Write the invariant of a tricky loop first, and keep it as an assertion.
+- modern/3/25 | Robustness Principle / RFC 1122 | Being liberal means not breaking, not guessing. Check strictly at the boundary and record what you let through.
 
-## 3. 参照実装を用意する
-- classics/72 貪欲法の反例｜小さな入力は総当たりの答えと照合する。反例がないことは証明ではない
-- classics/164 トランシルヴァニアの正気と狂気｜2つの間違いが打ち消し合って、正しく見えることがある
-- classics/295-3 信頼を信頼することについての考察｜正解を作るツール自体を、別の手段で確かめる
-- classics/141 浮動小数点誤差とカハンの加算｜実数の足し算は、順番で答えが変わる
-- modern/5/6 書き直しは最悪の戦略｜書き直す前に、今のコードが何を守っているかを棚卸しする
+## 3. Prepare the reference
+- classics/72 | Greedy Counterexamples | Compare with brute force on small inputs. Finding no counterexample is not a proof.
+- classics/164 | Transylvania Puzzles | Two errors can cancel out. Check the inner state apart from the output.
+- classics/295-3 | Reflections on Trusting Trust | Trust covers the compiler, the dependencies and the delivery too. Check by independent means.
+- classics/141 | Floating-Point Error / Kahan Summation | The order of adding floats changes the answer. For money, use integers or decimals.
+- modern/5/6 | Things You Should Never Do, Part I | Before rewriting, take stock of what the old code protects. Improve in steps.
 
-## 4. 判定を用意する
-- classics/259 確証バイアス｜何が出たら間違いかを、結果を見る前に決める
-- classics/200 クーポンコレクター｜乱数で埋まらない残りは、直接狙う
-- classics/2 天秤と偽コイン｜どの結果でも、候補が大きく減る試験から行う
-- classics/222 シルヴェスター–ガライの定理｜反例は、いちばん小さくしてから調べる
-- modern/1/13 Cloudflare BGP障害 2022-06-21｜試す相手は、種類ごとに1つは入れる
-- modern/1/20 CrowdStrike障害 2024-07-19｜定義と実装の数のずれは、機械で見つける
-- modern/1/15 Cloudflare feature file障害 2025-11-18｜内部で作ったデータも、外からの入力と同じに疑う
-- classics/240 グッドハートの法則｜指標が目的になると、判定をすり抜ける実装が生まれる
+## 4. Prepare the judge
+- classics/259 | Confirmation Bias | Write what would prove you wrong before you see the result.
+- classics/200 | Coupon Collector's Problem | Random tests need n log n tries to cover n cases. Aim at the last ones directly.
+- classics/2 | Counterfeit Coin / Balance Puzzle | Get the most from each test: run first the one that shrinks the suspects whatever its result.
+- classics/222 | Sylvester–Gallai Theorem | Take the smallest counterexample before you investigate.
+- modern/1/13 | Cloudflare Outage on June 21, 2022 | Where order matters, reordering is a change of meaning. Pick at least one canary of each architecture.
+- modern/1/20 | CrowdStrike Falcon Content Update Outage | The more privileged the code, the stricter the checks, stages and stop. Detect by machine when definition and implementation disagree.
+- modern/1/15 | Cloudflare November 2025 Outage | Distrust data you generated yourself as much as outside input. On odd sizes, fall back to the last good version.
+- classics/240 | Goodhart's Law | Once a metric is the target, it stops measuring. Use it to diagnose.
 
-## 5. やらなくてよい計算を消す
-- classics/63 メモ化とタブレーション｜同じ入力に同じ答えを返す計算だけをキャッシュする。隠れた入力はキーに入れる
-- modern/2/43 Gitオブジェクトモデル｜中身のハッシュを名前にすると、共有も検証も単純になる
-- classics/95-2 マークル木｜根から比べれば、違う部分だけをたどれる
-- classics/55-3 トポロジカルソート｜依存の順に並べれば、やり直す範囲と同時にできる範囲が分かる
-- classics/12 誕生日のパラドックス｜ハッシュの長さは、個数の2乗を基準に決める
-- classics/95 ハッシュと鳩の巣原理の応用｜改ざんの検出には、速いだけのハッシュを使わない
-- classics/291 検査時と使用時の競合｜確かめた物と使う物が、間ですり替わらないか
-- modern/2/11 Memcache@Facebook｜古さと集中の両方に備える
-- modern/4/26 読み取りを速くするCache-Aside｜期限、無効化、切れた瞬間の殺到をひと組で決める
-- classics/328 キャッシュスタンピード｜切れた瞬間に、全員が一斉に計算し直さないか
-- classics/329 キャッシュ浸透と雪崩｜キャッシュが空になった日の負荷に耐えるか
-- classics/123 LRUキャッシュとページ置換｜容量を少し超える繰り返しは、ほぼ全部外れる
-- modern/3/31 使わない拡張点は錆びつく｜使わない切り替えは錆びつく。切った状態を普段から走らせる
-- modern/1/7 Google認証障害 2020-12-14｜ゼロや欠けた値を「使っていない」と読まない
+## 5. Remove work that need not be done
+- classics/63 | Memoization / Tabulation | Reuse only what the same input always produces. Put hidden inputs into the key.
+- modern/2/43 | Git Internals: Content-Addressable Object Model | Naming immutable data by its content makes sharing, checking and caching simple.
+- classics/95-2 | Merkle Tree | Compare from the root, and visit only what differs.
+- classics/55-3 | Topological Sort | Order by dependency. Whatever comes out together can run in parallel.
+- classics/12 | Birthday Paradox | With N values, collisions become likely near the square root of N. Size hashes and IDs by the square of the count.
+- classics/95 | Hashing / Pigeonhole Principle | For tampering, use a cryptographic hash, not the fast one from a hash table.
+- classics/291 | Time-of-Check to Time-of-Use, TOCTOU | Check and use the same handle, with no name lookup in between.
+- modern/2/11 | Scaling Memcache at Facebook | Prepare a cache for both staleness and stampedes. Invalidation makes or breaks it.
+- modern/4/26 | Cache-Aside Pattern | A cache is a deal with staleness. Design expiry, invalidation and the stampede at expiry together.
+- classics/328 | Cache Stampede | A cache shields what is behind it, until it expires and everyone comes at once.
+- classics/329 | Cache Penetration and Avalanche | Plan for the day when the hit rate is zero.
+- classics/123 | LRU / Page Replacement | Cycling over slightly more than fits makes almost every access miss.
+- modern/3/31 | Long-Term Viability of Protocol Extension Mechanisms / RFC 9170 | Exercise extension points and switches all the time. One you never use or test does not count as existing.
+- modern/1/7 | Google User ID Service Quota Outage | Never shrink resources on odd readings. Treat zero or missing as "unknown", and ask a person before a large cut.
 
-## 6. 改善を選ぶ
-仕事を減らす：
-- modern/2/19 Dremel｜読まないことが、いちばん速い
-- classics/136 ボイヤー・ムーア法｜速く読むより、読まずに済ませる
-- classics/20 クイックセレクト｜求められた以上に、並べたり計算したりしていないか
-- classics/73 アルファベータ剪定｜結論に影響しないと示せる仕事を省く
-- classics/54 最近点対｜比べる必要のない相手を、性質から外す
-- classics/137 ラビン・カープとローリングハッシュ｜安い判定で絞り、高い判定で確かめる
-- classics/83 ブルームフィルタ｜「絶対にない」を安く言い切る
-- classics/67 遅延評価｜必要になるまで計算しない
-データの形を変える：
-- classics/27 B木｜支配的なコストの単位に、データの大きさを合わせる
-- classics/28 LSM木｜読み・書き・容量のどれを譲るかを決める
-- classics/335 スパーステーブル｜更新がないなら、先に計算しておく
-- classics/340 累積和と差分配列｜範囲への操作を、端への操作に変える
-- classics/341 座標圧縮｜順番だけが要るなら、順位に置き換えて小さくする
-- classics/139 高速累乗｜計算の性質を見つけて、回数を桁で減らす
-- classics/333 フェンウィック木｜添字そのものに構造を埋める
-機械に合わせる：
-- classics/127 分岐予測と投機実行｜予測できない分岐を減らす
-- classics/357 分岐なし最小・最大・絶対値｜条件を値に変えて、分岐を消す
-- classics/358 マスクによる条件付き選択｜コンパイラが分岐に戻していないか、生成コードを見る
-- classics/360 表引きによる分岐の置換｜種類が少なければ、表を引く
-- classics/349 SWARによる並列ビット数え｜1つの整数を、小さな並列の束として使う
-- classics/65 償却解析・動的配列の倍々｜たまに遅い1回を、応答時間が許すか
-同時にやる：
-- classics/17 クイックソートとピボット｜分けた部分が独立なら、同時にできる
-- classics/75-2 リストスケジューリング｜大きい仕事から先に配る
-- classics/332 サーバプーリングと平方根法則｜先に分けずに、空いた人が取りに行く
-- classics/319 偽共有｜別々のデータが、同じキャッシュの行に乗っていないか
-- classics/324 普遍的スケーラビリティ法則｜増やすほど遅くなる点がある。先に測る
-- classics/61 行列連鎖積｜順番を変えると、実数の丸めが変わる
-- modern/4/20 取り合って処理を分担するCompeting Consumers｜順序に頼っていないかを先に確かめる
-合格条件が許すとき、少し譲る：
-- classics/84 カウントミンスケッチとHyperLogLog｜必要な精度を先に決めると、費用が大きく下がる
-- classics/356-2 高速逆平方根｜粗い近似と1回の補正
-- classics/113 モンテカルロ法とラスベガス法｜間違う確率を、回数で好きなだけ下げる
-行き詰まったとき：
-- classics/268 TRIZの技術的矛盾と矛盾マトリクス｜良くする点と悪くなる点を、組にして書き出す
-- classics/269 TRIZの物理的矛盾と分離｜1つの値で妥協せず、場面や対象で分ける
-- classics/271 TRIZの40の発明原理｜分ける・先にやる・逆にする、から数件選んで案にする
-- classics/277 ポリアの逆向き推論｜欲しい出力から逆にたどる
-- classics/278 ポリアの特殊化・一般化と発明家の逆説｜いちばん小さい例と極端な例で、本質をつかむ
-- classics/188 9つの点と4本の直線｜書かれていない制約を、自分で足していないか
-やめどき：
-- classics/30-1 比較ソートの下界と基数ソート｜下限に近いなら、細部ではなく前提を変える
-- classics/230 大数の法則と中心極限定理｜誤差を半分にするには、4倍の回数が要る
-- classics/10 秘書問題・37%ルール｜調べるのをやめる点を、先に決める
-- modern/8/31 攻勢の限界点｜余力が尽きる前に区切る
-- classics/261 サンクコストの誤謬｜今から選ぶとしても、この案を選ぶか
-- classics/267 IKEA効果｜自作の案と既存の物を、同じ基準で測る
+## 6. Choose the next change
+Do less:
+- modern/2/19 | Dremel: Interactive Analysis of Web-Scale Datasets | Speed also comes from not reading. Design the data layout together with the execution.
+- classics/136 | Boyer-Moore | Not reading beats reading quickly.
+- classics/20 | Quickselect | For a median or the top k, do not sort everything. Are you doing more than was asked?
+- classics/73 | Alpha-Beta Pruning | Skip work that provably cannot change the result. Trying good candidates first helps more.
+- classics/54 | Closest Pair of Points | Prove from the properties which pairs need no comparing, and the cost drops by orders of magnitude.
+- classics/137 | Rabin-Karp / Rolling Hash | Filter with a cheap test, confirm with the expensive one.
+- classics/83 | Bloom Filter | Says "definitely not here" cheaply. The basic form cannot delete.
+- classics/67 | Lazy Evaluation | Do not compute until needed, but watch the order of effects, late errors and piled-up memory.
+Change the shape of the data:
+- classics/27 | B-Tree | Find the unit that dominates the cost (disk, round trip, cache miss) and size the data to it.
+- classics/28 | Log-Structured Merge Tree | Reads, writes and space cannot all be best. Let the workload decide which one gives.
+- classics/335 | Sparse Table | If the data never changes, compute ahead and answer at once.
+- classics/340 | Prefix Sum and Difference Array / Imos Method | Turn an operation on a range into one on its ends, and convert back once.
+- classics/341 | Coordinate Compression | If only the order matters, replace values by their ranks.
+- classics/139 | Exponentiation by Squaring | Find the property an operation needs, and the count drops from n to log n.
+- classics/333 | Fenwick Tree / Binary Indexed Tree | Put the structure into the index itself, and memory and code shrink.
+Fit the machine:
+- classics/127 | Branch Prediction / Speculative Execution | Remove branches that cannot be predicted. Undone work can still leave traces.
+- classics/357 | Branchless Min/Max/Abs | Turn the condition into a value, and the branch disappears.
+- classics/358 | Mask-Based Conditional Select | Combine instead of choosing. Check the generated code, because the compiler may put the branch back.
+- classics/360 | Lookup Table Instead of Branching | With few kinds of input, remembering beats computing.
+- classics/349 | SWAR Population Count | Treat one register as a bundle of small lanes.
+- classics/65 | Amortized Analysis | Cheap overall can still be slow once. Check the worst case if response time matters.
+Do it at the same time:
+- classics/17 | Quicksort | Independent parts can run in parallel. Pair a method that is fast on average with a guard for the worst case.
+- classics/75-2 | List Scheduling / Graham's Algorithm | Hand out the big jobs first, so that none is left over at the end.
+- classics/332 | Server Pooling / Square-Root Staffing | Do not divide work in advance. Let whoever is free take the next.
+- classics/319 | False Sharing | Data that is logically separate must not share a cache line either.
+- classics/324 | Universal Scalability Law | Past some point, adding makes it slower. Measure contention and coordination first.
+- classics/61 | Matrix Chain Multiplication | The order of joining changes the cost enormously. With floats, it changes the rounding too.
+- modern/4/20 | Competing Consumers | Check for order dependence before going parallel. If order matters, narrow it, for instance per key.
+Give a little, where the rules allow it:
+- classics/84 | Count-Min Sketch / HyperLogLog | Decide the precision you need first, and counting becomes very cheap.
+- classics/356-2 | Fast Inverse Square Root | A rough guess plus one correction can beat the exact method, until the hardware changes.
+- classics/113 | Monte Carlo / Las Vegas Algorithms | Lower the chance of error as far as you like by repeating.
+When stuck:
+- classics/268 | TRIZ Technical Contradiction and Contradiction Matrix | Write the conflict as a pair: what improves, what gets worse. Then look for a way to have both.
+- classics/269 | TRIZ Physical Contradiction and Separation | Do not settle for one value. Separate by time, place or condition.
+- classics/271 | TRIZ 40 Inventive Principles | Pick a few, such as split, do it beforehand or reverse it, and turn them into proposals.
+- classics/277 | Pólya's Working Backwards | Start from the wanted output and work backwards.
+- classics/278 | Pólya's Specialization, Generalization and Inventor's Paradox | Try the smallest and the extreme case. If special cases pile up, try the general one.
+- classics/188 | Nine Dots Puzzle | Check whether you added a rule that nobody wrote.
+When to stop:
+- classics/30-1 | Comparison Sort Lower Bound / Radix Sort | Near a lower bound, stop polishing. Change the assumption, for example by not comparing.
+- classics/230 | Law of Large Numbers / Central Limit Theorem | Half the error takes four times the samples. Check first whether the tails are heavy.
+- classics/10 | Secretary Problem | When you cannot go back, fix in advance when to stop looking. Check that the assumptions hold.
+- modern/8/31 | Culminating Point of Attack | Set the conditions for stopping before you expand, and pause before the strength runs out.
+- classics/261 | Sunk Cost Fallacy | Ask: would I choose this today, starting from here?
+- classics/267 | IKEA Effect | Judge your own design and the existing one by the same measure.
 
-## 7. 固定する
-- modern/1/14 Cloudflare WAF正規表現障害 2019-07-02｜安全装置そのものにも、消えていないかを見るテストを付ける
-- modern/11/59 ポカヨケ｜注意書きではなく、間違えられない設計にする
-- modern/9/35 クローン選択と免疫記憶｜起きた失敗を、次は自動で見つかるテストとして残す
-- modern/4/33 構造が崩れる力学Big Ball of Mud｜放っておくと崩れる前提で、手入れの時間を取る
-- modern/1/27 Knight Capital誤発注 2012-08-01｜使わなくなったコードは消し、フラグの意味を流用しない
+## 7. Lock it in
+- modern/1/14 | Cloudflare Regex Outage | Give regular expressions a time limit or a linear-time engine. Stage config rollouts, and test that safeguards still exist.
+- modern/11/59 | Poka-Yoke / Mistake-Proofing | Make mistakes impossible to make, instead of writing warnings.
+- modern/9/35 | Clonal Selection / Immunological Memory | Detect, amplify, remember: turn past failures into checks that run by themselves next time.
+- modern/4/33 | Big Ball of Mud | Left alone, structure decays. Plan continuous upkeep.
+- modern/1/27 | SEC Administrative Proceeding: Knight Capital Americas LLC | Delete dead code and never reuse a flag. Verify by machine that every server runs the same version, and have a stop button.
 
-## 8. 報告する
-- modern/2/4 Spanner｜分からない分は、幅で示す
-- classics/264 生存者バイアス｜うまくいかなかった手も数に入れる
-- classics/242 ホフスタッターの法則｜見積もりは、一点ではなく範囲で
+## 8. Report
+- modern/2/4 | Spanner: Google's Globally-Distributed Database | Do not hide uncertainty; give it as an interval. A known interval lets you buy guarantees with waiting.
+- classics/264 | Survivorship Bias | Collect the failures and dropouts too, and suspect the logs that never arrived.
+- classics/242 | Hofstadter's Law | Give a range, not a point, and revisit it often.

@@ -37,7 +37,7 @@ fn a_race_waits_for_other_work() {
     busy.unlock().unwrap();
     let done = race.wait_with_output().unwrap();
     let (out, err) = (String::from_utf8(done.stdout).unwrap(), String::from_utf8(done.stderr).unwrap());
-    assert!(done.status.success() && out.contains("速さ（4 往復の中央値") && err.contains("ほかの計測か仕事が終わるのを待っています"), "{out}{err}");
+    assert!(done.status.success() && out.contains("Speed (median of 4 rounds") && err.contains("waiting for another timing or job to finish"), "{out}{err}");
 }
 
 /// 計測が待っている間は、新しい仕事を始めさせない。仕事が途切れずに来ても、計測の番が回ってくる
@@ -63,7 +63,7 @@ fn busy_runs_the_command() {
     let start = Instant::now();
     let me = env!("CARGO_BIN_EXE_ultra");
     let done = ultra(&at).args(["busy", "--", me, "race", "race.toml"]).output().unwrap();
-    assert!(done.status.success() && String::from_utf8_lossy(&done.stderr).contains("別の仕事と重なって"), "{done:?}");
+    assert!(done.status.success() && String::from_utf8_lossy(&done.stderr).contains("other work may overlap"), "{done:?}");
     assert_eq!(ultra(&at).args(["busy", me, "race"]).output().unwrap().status.code(), Some(2));
     assert_eq!(ultra(&at).args(["busy", "--"]).output().unwrap().status.code(), Some(2));
     assert!(start.elapsed() < Duration::from_secs(60));

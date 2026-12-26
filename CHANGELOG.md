@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+- **No Rust needed.** The tool now comes ready-made for Linux, macOS and Windows, on x64 and ARM. `install.sh` downloads the right file, checks its SHA-256, and builds from source only if that does not work. GitHub signs where the files come from.
+- **In English.** The skill, its guides, the messages of the tool, and the title and lesson of all 635 sources. The full texts of the sources are still in Japanese. `ultra lookup` finds words in both languages, and the agent answers you in yours.
+- **The red card.** `ultra race race.toml --card` draws a picture when code is faster but wrong. It names no files and is not sent anywhere.
+- **CI.** The workflow to copy downloads the tool instead of building it.
+
+If a script of yours reads the messages of the tool, note that they have changed. The settings in `race.toml` and `ci.toml` and the exit codes have not.
+
+To update, run `npx skills add kajisho5/ultra-optimization` again, or download `ultra-optimization.skill` below.
+
 ## 0.2.0
 
 - **A relay, for when a session runs out of ideas.** A new session gets the code, the rules and the judge, and nothing else: no conversation, no notes, no comments. Somebody else checks its work, with inputs it has never seen.

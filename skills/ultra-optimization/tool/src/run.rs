@@ -20,7 +20,7 @@ impl Answer {
     pub fn code(&self) -> String {
         match self {
             Answer::Done { code, .. } => code.to_string(),
-            Answer::TimeUp => "時間切れ".into(),
+            Answer::TimeUp => "timeout".into(),
         }
     }
 }
@@ -45,7 +45,7 @@ impl Scratch {
     pub fn on(root: PathBuf) -> Self {
         let when = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_nanos());
         let path = root.join(format!("ultra-{}-{when}", std::process::id()));
-        fs::create_dir(&path).unwrap_or_else(|e| misuse(&format!("一時フォルダを作れません: {}（{e}）", path.display())));
+        fs::create_dir(&path).unwrap_or_else(|e| misuse(&format!("cannot create a temporary folder: {} ({e})", path.display())));
         Scratch(path)
     }
     pub fn at(&self, name: &str) -> PathBuf {
@@ -59,7 +59,7 @@ impl Drop for Scratch {
 }
 
 pub fn digest(path: &Path) -> [u8; 32] {
-    File::open(path).and_then(sha256).unwrap_or_else(|e| misuse(&format!("{} を読めません（{e}）", path.display())))
+    File::open(path).and_then(sha256).unwrap_or_else(|e| misuse(&format!("cannot read {} ({e})", path.display())))
 }
 
 /// 走らせ方
@@ -90,12 +90,12 @@ pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, 
     let (out_text, cache, threads) = (text(&out), text(&cache), way.threads.to_string());
     let fill = |part: &String| part.replace("{in}", &input).replace("{out}", &out_text).replace("{cache}", &cache).replace("{threads}", &threads);
     let cmd: Vec<String> = entry.cmd.iter().map(fill).collect();
-    let file = |path: &Path| File::create(path).unwrap_or_else(|e| misuse(&format!("{} に書けません（{e}）", path.display())));
+    let file = |path: &Path| File::create(path).unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", path.display())));
     let mut command = Command::new(program(base, &cmd[0]));
     command.args(&cmd[1..]).current_dir(base).env(HELD, "1").stdin(Stdio::null()).stdout(file(&stdout)).stderr(file(&stderr));
 
     let start = Instant::now();
-    let child = command.spawn().unwrap_or_else(|e| misuse(&format!("設定の誤り: {} を起動できません（{e}）", entry.name)));
+    let child = command.spawn().unwrap_or_else(|e| misuse(&format!("bad settings: cannot start {} ({e})", entry.name)));
     let end = match timeout {
         Some(limit) => within(child, limit),
         None => Some(memory::wait(child)),
@@ -103,7 +103,7 @@ pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, 
     let seconds = start.elapsed().as_secs_f64();
 
     let Some((status, memory)) = end else {
-        return Outcome { answer: Answer::TimeUp, seconds, memory: None, error: Some(format!("{} 秒で打ち切り", timeout.unwrap_or_default())) };
+        return Outcome { answer: Answer::TimeUp, seconds, memory: None, error: Some(format!("stopped after {} s", timeout.unwrap_or_default())) };
     };
     let mut error = vec![];
     let _ = File::open(&stderr).and_then(|f| f.take(300).read_to_end(&mut error));
@@ -177,7 +177,7 @@ pub mod memory {
     use std::process::{Child, ExitStatus};
 
     pub fn wait(mut child: Child) -> (ExitStatus, Option<f64>) {
-        (child.wait().unwrap_or_else(|e| crate::misuse(&format!("候補の終わりを待てません（{e}）"))), None)
+        (child.wait().unwrap_or_else(|e| crate::misuse(&format!("cannot wait for the candidate ({e})"))), None)
     }
     pub fn floor() -> f64 {
         0.0

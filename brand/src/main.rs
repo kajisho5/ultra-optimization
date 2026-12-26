@@ -9,8 +9,8 @@
 //! social-preview.png  リンクを貼ったときに出る絵
 //! race-*.svg          README の図（docs/images/）
 
-use brand::letters::{self, letters};
-use brand::{LEAN, f, fill, path, png, slat};
+use brand::letters;
+use brand::{LEAN, f, fill, path, png, row, slat};
 use std::fmt::Write;
 use std::path::Path;
 use std::process::ExitCode;
@@ -69,31 +69,6 @@ fn mark(ink: &str, moves: bool) -> String {
 // ---- 文字
 
 const NAME: &str = "ultra-optimization";
-
-/// 並べた文字。`(左の端, 形, 塗る形か)` と、全体の幅。ハイフンは、印と同じ、右へ行くほど細くなる線
-fn row(text: &str, wide: f64) -> (Vec<(f64, String, bool)>, f64) {
-    let (mut out, mut x) = (vec![], 0.0);
-    for (i, c) in text.char_indices() {
-        let next = text[i + c.len_utf8()..].chars().next();
-        match c {
-            '-' => {
-                let dash: String = (0..5).map(f64::from).map(|j| path(&slat(x + 8.0 + 11.5 * j, -62.0, 9.4 * (1.0 - j / 5.4), 24.0))).collect();
-                out.push((0.0, dash, true));
-                x += 8.0 + 11.5 * 4.0 + 22.0;
-            }
-            ' ' => x += 34.0,
-            _ => {
-                let letter = letters(c, wide);
-                out.push((x, letter.line, false));
-                if !letter.face.is_empty() {
-                    out.push((x, letter.face, true));
-                }
-                x += letter.wide + next.map_or(0.0, |next| letters::gap(c, next));
-            }
-        }
-    }
-    (out, x)
-}
 
 fn word(ink: &str) -> String {
     let (row, x) = row(NAME, letters::BOLD);
@@ -199,7 +174,11 @@ fn social() -> Vec<u8> {
 }
 
 fn files() -> Vec<(String, Vec<u8>)> {
-    let mut all = vec![("brand/social-preview.png".to_string(), social())];
+    let mut all = vec![
+        ("brand/social-preview.png".to_string(), social()),
+        // 答えを覚えただけの実装が、本当に出したレッドカード（2026-12-26 の実測）
+        ("docs/images/red-card.png".to_string(), brand::card::draw(4.1, 2, 8)),
+    ];
     for (mode, ink) in MODES {
         for (name, svg) in [("brand/mark", mark(ink, true)), ("brand/icon", mark(ink, false)), ("brand/word", word(ink)), ("docs/images/race", race(ink))] {
             all.push((format!("{name}-{mode}.svg"), svg.into_bytes()));

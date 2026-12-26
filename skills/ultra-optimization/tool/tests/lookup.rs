@@ -18,18 +18,25 @@ fn every_item_can_be_looked_up() {
     let (code, text) = lookup(&args);
     assert_eq!((code, text.lines().filter(|l| l.starts_with("### ")).count()), (0, 635));
     // 章の一覧に出る数も、合わせて同じ
-    let counts = lookup(&["--list"]).1.lines().map(|l| l.rsplit('（').next().unwrap().trim_end_matches('）').parse::<usize>().unwrap()).sum::<usize>();
+    let counts = lookup(&["--list"]).1.lines().map(|l| l.rsplit('(').next().unwrap().trim_end_matches(')').parse::<usize>().unwrap()).sum::<usize>();
     assert_eq!(counts, 635);
+    // index.md に、資料にない番号や重なりがない。手順ごとの型も、同じ題と教えを使う
+    let index = include_str!("../../references/index.md");
+    let lines: std::collections::HashSet<_> = index.lines().filter(|l| l.starts_with("- ")).collect();
+    assert_eq!((lines.len(), index.matches("\n- ").count()), (635, 635));
+    include_str!("../../references/patterns.md").lines().filter(|l| l.starts_with("- ")).for_each(|l| assert!(lines.contains(l), "{l}"));
 }
 
 #[test]
 fn search() {
     let (code, text) = lookup(&["--max", "3", "計測"]);
-    assert!(code == 0 && text.lines().count() == 7 && text.contains("（ほか "), "{text}");
+    assert!(code == 0 && text.lines().count() == 7 && text.contains(" more. Add a word"), "{text}");
     // 言い方が違っても、同じ項目が見つかる
     assert_eq!(lookup(&["ベンチマーク"]), lookup(&["計測"]));
-    assert_eq!(lookup(&["存在しない語zzz"]), (1, "見つかりません。別の言い方で探してください\n".into()));
-    assert!(lookup(&["計測", "存在しない語zzz"]).1.starts_with("全部の語を含む項目はないので"));
+    // 英語でも引ける
+    assert!(lookup(&["cache", "stampede"]).1.contains("classics/328  Cache Stampede\n"));
+    assert_eq!(lookup(&["存在しない語zzz"]), (1, "nothing found. Try other words\n".into()));
+    assert!(lookup(&["計測", "存在しない語zzz"]).1.starts_with("no source contains every word"));
     assert_eq!(lookup(&[]).0, 2);
 }
 
@@ -37,5 +44,5 @@ fn search() {
 fn steps() {
     let (code, text) = lookup(&["--step", "1", "8"]);
     assert_eq!((code, text.lines().filter(|l| l.starts_with("## ")).count()), (0, 2));
-    assert_eq!(lookup(&["--step", "9"]), (1, "手順の番号は 1〜8 です\n".into()));
+    assert_eq!(lookup(&["--step", "9"]), (1, "the steps are 1 to 8\n".into()));
 }

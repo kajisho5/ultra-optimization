@@ -1,5 +1,6 @@
 //! 同じ仕事をする実行ファイルを競わせ、正しさ → 速さ → メモリの順に判定する
 
+use crate::card;
 use crate::conf::{self, Case, Conf, Entry};
 use crate::judge::{judge, median};
 use crate::run::{Answer, Outcome, Scratch, Way, digest, memory, run};
@@ -11,22 +12,23 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const HELP: &str = r#"同じ仕事をする実行ファイルを競わせ、正しさ → 速さ → メモリの順に判定する。
+const HELP: &str = r#"Race programs that do the same job. Right first, then fast, then lean.
 
-使い方:
-  ultra race race.toml                 正しさを調べ、全候補を交互に走らせて判定する
-  ultra race race.toml --check         正しさだけ調べる（速さは測らない）
-  ultra race race.toml --against v2    v2 を相手に勝ち負けを決める（省略時は先頭の候補）
-  ultra race race.toml --against v2 --only v3   v2 と v3 だけを競わせる（途中の確認はこれで足りる）
-  ultra race race.toml --log race.jsonl  結果を 1 行ずつ書き足す
-  ほかに --rounds 回数、--timeout 秒（正しさを調べるときの、1 回の上限）、
-  --repeat 回数（正しさを調べるとき、同じケースを何度走らせるか）
+Usage:
+  ultra race race.toml                 check the answers, then time every candidate in turns
+  ultra race race.toml --check         check the answers only
+  ultra race race.toml --against v2    compare with v2 (default: the first entry)
+  ultra race race.toml --against v2 --only v3   race just v2 and v3 (enough while you work)
+  ultra race race.toml --log race.jsonl  append the result as one line
+  ultra race race.toml --card          if a wrong candidate beat the reference, draw red-card.png here
+  Also: --rounds N, --timeout SECONDS (limit for one run while checking answers),
+  --repeat N (how many times to run each case while checking answers)
 
 race.toml:
-  rounds = 11            # 往復の回数（省略時 11）
-  min_gain = 1.03        # これ未満の差は「差なし」（省略時 1.03）
+  rounds = 11            # rounds of timing (default 11)
+  min_gain = 1.03        # anything smaller is "no difference" (default 1.03)
 
-  [[entry]]              # 先頭が参照実装。遅くてよいので、仕様どおりの素直な実装を置く
+  [[entry]]              # the first one is the reference: plain and correct, and allowed to be slow
   name = "reference"
   cmd = ["./reference", "{in}", "{out}"]
 
@@ -34,35 +36,43 @@ race.toml:
   name = "v2"
   cmd = ["./v2", "{in}", "{out}"]
 
-  [[entry]]              # わざと壊した実装。見逃したら、判定が甘い
+  [[entry]]              # broken on purpose. If it slips through, the judge is too lenient
   name = "broken"
   cmd = ["./broken", "{in}", "{out}"]
   broken = true
 
   [[case]]
-  name = "空のファイル"
+  name = "empty file"
   in = "cases/empty.bin"
-  time = false           # 正しさだけに使う（省略時 true）
-  want = "cases/empty.want"   # 任意。参照実装とは出どころの違う正解
+  time = false           # for answers only, not for timing (default true)
+  want = "cases/empty.want"   # optional: the right answer, from somewhere other than the reference
 
-キャッシュを使う候補は、cmd に {cache} を書く。空のフォルダを渡し、次の 5 つで正しく答えるか調べる。
-  1 回目 / 同じ入力の 2 回目 / 大きさと更新時刻を変えずに中身だけ変えた入力 /
-  保存データが途中で切れていたとき / 保存データの中身が壊れていたとき
-速さは「初回」と「2 回目」に分けて出す。
+For a candidate with a cache, put {cache} in cmd. It gets an empty folder and has to answer correctly
+  the first time / the second time with the same input / after the input changed but its size and time did not /
+  with its stored data cut short / with its stored data damaged.
+The first and the second run are timed separately.
 
-スレッドの数を変えられる候補は、cmd に {threads} を書く。1・2・3・7・コアの数・その 2 倍で 3 回ずつ走らせ
-（回数は --repeat で変えられる）、1 回でも答えが変わったら失格にする。速さは「1 スレッド」と「全コア」に分けて出す。
+For a candidate that can change its number of threads, put {threads} in cmd. It runs with 1, 2, 3, 7, all cores and
+twice as many, 3 times each (--repeat changes that). One different answer disqualifies it.
+One thread and all cores are timed separately.
 
-どの候補も、速さを測っている間に答えが変わったら失格にする。
-同じ機械で ultra を同時に動かすと、答え合わせは同時に進み、速さの計測は 1 つずつになる。
+Any candidate whose answer changes while it is being timed is disqualified.
+Several ultra processes on one machine check answers side by side, but take turns timing.
 
-{out} を使わない候補は、標準出力を答えとして比べる。終了コードも答えの一部とみなす。
-パスは race.toml のあるフォルダから見た位置。
+Without {out}, standard output is the answer. The exit code is part of the answer too.
+Paths are relative to the folder that holds race.toml.
 
-終了コード: 0 全部正しい / 1 間違えた候補がある、または判定が甘い / 2 設定の誤り"#;
+The red card names no entry, case or file, and is not sent anywhere.
+
+Exit codes: 0 all correct / 1 a candidate was wrong, or the judge is too lenient / 2 bad settings"#;
+
+/// `1 case`、`3 cases`
+fn count(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
 
 fn wrong_setting(message: &str) -> ! {
-    misuse(&format!("設定の誤り: {message}"))
+    misuse(&format!("bad settings: {message}"))
 }
 
 struct Judge {
@@ -100,8 +110,8 @@ impl Judge {
             for time in 1..=self.repeat.unwrap_or(3) {
                 let got = self.run(entry, input, self.timeout, Way { warm: false, threads });
                 if got.answer != want {
-                    let with = if entry.spreads() { format!("{threads} スレッドの") } else { String::new() };
-                    return Some(format!("{with} {time} 回目で答えが変わった{}", tail(&got)).trim_start().into());
+                    let with = if entry.spreads() { format!(" with {threads} threads") } else { String::new() };
+                    return Some(format!("the answer changed on run {time}{with}{}", tail(&got)));
                 }
             }
         }
@@ -126,11 +136,11 @@ impl Judge {
                 bad.push(format!("{}: {what}{}", case.name, tail(&got)));
             }
         };
-        same("1回目の答えが違う", false);
-        same("2回目の答えが違う", true);
-        for (how, spoil) in [("切れた", cut as Spoil), ("壊れた", flip_middle)] {
+        same("wrong answer on the first run", false);
+        same("wrong answer on the second run", true);
+        for (how, spoil) in [("cut short", cut as Spoil), ("damaged", flip_middle)] {
             if each_file(&self.scratch.at("cache"), spoil)? > 0 {
-                same(&format!("保存データが{how}のに、そのまま使った"), true);
+                same(&format!("used stored data that was {how}"), true);
             }
             self.run(entry, Some(&source), self.timeout, self.way(false));
         }
@@ -145,7 +155,7 @@ impl Judge {
                 flip(&source, at)?;
                 OpenOptions::new().write(true).open(&source)?.set_times(times)?;
                 if changed {
-                    same(&format!("{at} バイト目を変えたのに、古い結果を使った"), true);
+                    same(&format!("used an old result although byte {at} had changed"), true);
                 }
             }
         }
@@ -172,7 +182,7 @@ impl Judge {
             if let Some(want) = &case.want
                 && twin.answer != (Answer::Done { code: 0, body: digest(want) })
             {
-                wrong[0].push(format!("{}: 別の出どころの正解と違う", case.name));
+                wrong[0].push(format!("{}: differs from the independent answer", case.name));
             }
             for (i, entry) in entries.iter().enumerate().skip(1) {
                 // まず 1 スレッドで合うかを見る
@@ -181,11 +191,11 @@ impl Judge {
                 keep(i, got.seconds);
                 if got.answer != twin.answer {
                     let (code, right) = (got.answer.code(), twin.answer.code());
-                    let why = if code == right { "答えが違う".into() } else { format!("終わり方が違う（{code}）") };
+                    let why = if code == right { "wrong answer".into() } else { format!("wrong exit code ({code})") };
                     wrong[i].push(format!("{}: {why}{}", case.name, tail(&got)));
                     // 候補ではなく、参照実装のほうが揺れていることもある
                     if !entry.broken && wrong[0].is_empty() && self.run(&entries[0], input, self.timeout, self.way(false)).answer != twin.answer {
-                        wrong[0].push(format!("{}: 参照実装の答えが、走らせるたびに変わる（時刻・乱数・並列の順番が混ざっていないか調べる）", case.name));
+                        wrong[0].push(format!("{}: the reference answers differently each time (look for time, randomness or thread order)", case.name));
                     }
                     continue;
                 }
@@ -196,7 +206,7 @@ impl Judge {
                     continue;
                 }
                 if let Some(input) = input.filter(|_| entry.reuses()) {
-                    let (bad, differs) = self.honest(entry, case, input).unwrap_or_else(|e| misuse(&format!("一時フォルダを使えません（{e}）")));
+                    let (bad, differs) = self.honest(entry, case, input).unwrap_or_else(|e| misuse(&format!("cannot use the temporary folder ({e})")));
                     wrong[i].extend(bad);
                     told[i] |= differs;
                 }
@@ -204,7 +214,7 @@ impl Judge {
         }
         for (i, entry) in entries.iter().enumerate().skip(1) {
             if entry.reuses() && !told[i] && wrong[i].is_empty() {
-                wrong[i].push("入力を変えると参照実装の答えも変わるケースがなく、古い結果かどうか見分けられない".into());
+                wrong[i].push("no case changes the reference's answer when its input changes, so a stale result would go unnoticed".into());
             }
         }
         Checked { wrong, fixed, wants }
@@ -306,26 +316,29 @@ pub fn main(mut args: Vec<String>) -> u8 {
         say!("{HELP}");
         return 0;
     }
-    let check_only = flag(&mut args, "--check");
+    let (check_only, card) = (flag(&mut args, "--check"), flag(&mut args, "--card"));
+    if check_only && card {
+        misuse("--card needs timings, so it cannot go with --check");
+    }
     let (against, only) = (option(&mut args, "--against"), option(&mut args, "--only"));
     let (rounds, timeout) = (number::<usize>(&mut args, "--rounds"), number::<f64>(&mut args, "--timeout"));
     let repeat = number::<usize>(&mut args, "--repeat");
     let log = option(&mut args, "--log").map(PathBuf::from);
     no_more_options(&args);
-    let [path] = args.as_slice() else { misuse("race.toml を 1 つだけ書いてください（ultra race --help で書式が出ます）") };
+    let [path] = args.as_slice() else { misuse("name one race.toml (format: ultra race --help)") };
 
     let mut conf = conf::load(Path::new(path)).unwrap_or_else(|e| wrong_setting(&e));
     let rounds = rounds.unwrap_or(conf.rounds);
     if rounds < 4 {
-        wrong_setting("rounds は 4 以上にしてください（少ないと、ばらつきを見分けられません）");
+        wrong_setting("rounds must be 4 or more, or noise cannot be told from speed");
     }
     let against = against.unwrap_or(conf.entries[0].name.clone());
     if !conf.entries.iter().any(|e| e.name == against && !e.broken) {
-        wrong_setting(&format!("--against {against} という候補はありません"));
+        wrong_setting(&format!("--against {against}: no such entry"));
     }
     let races: Option<Vec<String>> = only.as_ref().map(|only| only.split(',').map(|n| n.trim().into()).chain([against.clone()]).collect());
     if races.as_ref().is_some_and(|races| races.iter().any(|n| !conf.entries.iter().any(|e| e.name == *n))) {
-        wrong_setting(&format!("--only {} に、ない候補が入っています", only.unwrap_or_default()));
+        wrong_setting(&format!("--only {}: no such entry", only.unwrap_or_default()));
     }
     let races = |name: &String| races.as_ref().is_none_or(|races| races.contains(name));
     let first = conf.entries[0].name.clone();
@@ -338,23 +351,26 @@ pub fn main(mut args: Vec<String>) -> u8 {
     drop(turn);
     let entries = &all.conf.entries;
     let mut failed = false;
-    say!("正しさ（{} ケース）", all.conf.cases.len());
+    say!("Answers ({})", count(all.conf.cases.len(), "case"));
     for (entry, bad) in entries.iter().zip(&wrong) {
         failed |= entry.broken == bad.is_empty();
         say!("  {}: {}", entry.name, match (entry.broken, bad.first()) {
-            (true, Some(example)) => format!("わざと壊した実装を見つけた（{example}）"),
-            (true, None) => "見逃した。ケースが足りないので、先に足す".into(),
-            (false, Some(example)) => format!("失格 {} ケース  例 {example}", bad.len()),
-            (false, None) => "正しい".into(),
+            (true, Some(example)) => format!("caught, as it should be ({example})"),
+            (true, None) => "slipped through. Add cases before anything else".into(),
+            (false, Some(example)) => format!("disqualified, {}, e.g. {example}", count(bad.len(), "failure")),
+            (false, None) => "correct".into(),
         });
     }
     if !entries.iter().any(|e| e.broken) {
-        say!("  注意: わざと壊した実装（broken = true）がないので、判定が厳しいかどうかは分からない");
+        say!("  note: no entry is broken on purpose (broken = true), so nobody knows how strict this judge is");
+    }
+    if card && wrong[0].is_empty() {
+        red_card(&all, &wrong, &wants, rounds);
     }
     if !check_only && wrong[0].is_empty() {
         let racers: Vec<usize> = (0..entries.len()).filter(|&i| !entries[i].broken && races(&entries[i].name) && wrong[i].is_empty()).collect();
         let Some(rival) = racers.iter().copied().find(|&i| entries[i].name == against) else {
-            wrong_setting(&format!("--against {against} は失格なので、相手にできません"));
+            wrong_setting(&format!("--against {against}: disqualified, so there is nothing to compare with"));
         };
         let cpu = cpu();
         let turn = quiet::wait(true);
@@ -362,7 +378,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
         drop(turn);
         for (&i, why) in racers.iter().filter_map(|i| Some((i, changed.get(i)?))) {
             failed = true;
-            say!("  {}: 失格  {why}", entries[i].name);
+            say!("  {}: disqualified, {why}", entries[i].name);
         }
         if let Some(log) = log {
             let bad = |i: &usize| !wrong[*i].is_empty() || changed.contains_key(i);
@@ -373,10 +389,54 @@ pub fn main(mut args: Vec<String>) -> u8 {
                 quoted(&now()), quoted(&cpu), quoted(&against), out.join(", "), results.join(", ")
             );
             let written = OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| f.write_all(line.as_bytes()));
-            written.unwrap_or_else(|e| misuse(&format!("{} に書けません（{e}）", log.display())));
+            written.unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", log.display())));
         }
     }
     u8::from(failed)
+}
+
+/// 参照実装より速いのに答えを間違えた候補があれば、いちばん速いものの絵を書く。
+///
+/// 速さは、参照実装と同じ終わり方をしたケースだけで測る。途中で落ちたものは、速くても数えない。
+/// 比べるケースは、参照実装がいちばん長くかかったもの
+fn red_card(all: &Judge, wrong: &[Vec<String>], wants: &[Answer], rounds: usize) {
+    let (entries, cases) = (&all.conf.entries, &all.conf.cases);
+    let _turn = quiet::wait(true);
+    let mut best: Option<(f64, usize)> = None;
+    for (entry, bad) in entries.iter().zip(wrong).skip(1).filter(|(entry, bad)| !entry.broken && !bad.is_empty()) {
+        let failed = cases.iter().filter(|case| bad.iter().any(|why| why.starts_with(&format!("{}: ", case.name)))).count();
+        let mut longest: Option<(f64, f64)> = None;
+        for (case, want) in cases.iter().zip(wants).filter(|(case, _)| case.time) {
+            let one = |entry: &Entry| all.run(entry, case.input.as_deref(), all.timeout, all.way(false));
+            if one(entry).answer.code() != want.code() {
+                continue;
+            }
+            let (mut theirs, mut ratios) = (vec![], vec![]);
+            for round in 0..rounds {
+                // 先に走るほうを、交互に替える
+                let (reference, got) = if round % 2 == 0 { (one(&entries[0]), one(entry)) } else { let got = one(entry); (one(&entries[0]), got) };
+                theirs.push(reference.seconds);
+                ratios.push(reference.seconds / got.seconds);
+            }
+            let (gain, verdict) = judge(&mut ratios, all.conf.min_gain);
+            let long = median(&theirs);
+            if longest.is_none_or(|(old, _)| long > old) {
+                longest = Some((long, if verdict == "faster" { gain } else { 0.0 }));
+            }
+        }
+        if let Some((_, gain)) = longest.filter(|(_, gain)| *gain >= 1.1 && failed > 0)
+            && best.is_none_or(|(old, _)| gain > old)
+        {
+            best = Some((gain, failed));
+        }
+    }
+    let Some((gain, failed)) = best else {
+        say!("  no red card: no wrong candidate was clearly faster than the reference");
+        return;
+    };
+    let path = Path::new("red-card.png");
+    fs::write(path, card::draw(gain, failed, cases.len())).unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", path.display())));
+    say!("  red card: {} faster than the reference, wrong in {failed} of {}. See {}", card::times(gain), count(cases.len(), "case"), path.display());
 }
 
 /// 計測中に答えが変わった候補の番号と、その場所
@@ -385,7 +445,7 @@ type Changed = HashMap<usize, String>;
 /// 交互に走らせて、表に出す。記録用の 1 行ずつの JSON と、計測中に答えが変わった候補を返す
 fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Option<f64>, wants: &[Answer], cpu: &str) -> (Vec<String>, Changed) {
     let entries = &all.conf.entries;
-    say!("\n速さ（{rounds} 往復の中央値、相手は {}、{cpu}、{} スレッド）", entries[rival].name, all.cores);
+    say!("\nSpeed (median of {rounds} rounds, against {}, {cpu}, {} threads)", entries[rival].name, all.cores);
     let floor = memory::floor() * 1.05;
     let (mut rows, mut changed) = (vec![], Changed::new());
     // キャッシュを使う候補は初回と 2 回目を、スレッドの数を変えられる候補は全コアと 1 スレッドを、分けて測る
@@ -398,9 +458,9 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
         })
         .collect();
     let label = |i: usize, way: Way| {
-        let notes = [(entries[i].spreads(), format!("{} スレッド", way.threads)), (way.warm, "2回目".into())];
+        let notes = [(entries[i].spreads(), count(way.threads, "thread")), (way.warm, "2nd run".into())];
         let notes: Vec<String> = notes.into_iter().filter(|(is, _)| *is).map(|(_, note)| note).collect();
-        if notes.is_empty() { entries[i].name.clone() } else { format!("{}（{}）", entries[i].name, notes.join("、")) }
+        if notes.is_empty() { entries[i].name.clone() } else { format!("{} ({})", entries[i].name, notes.join(", ")) }
     };
     for (case, want) in all.conf.cases.iter().zip(wants).filter(|(case, _)| case.time) {
         let mut times: HashMap<(usize, Way), Vec<f64>> = HashMap::new();
@@ -413,7 +473,7 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
             for lane in order.into_iter().flat_map(|i| lanes.iter().filter(move |lane| lane.0 == i)) {
                 let got = all.run(&entries[lane.0], case.input.as_deref(), None, lane.1);
                 if got.answer != *want {
-                    let place = || format!("{}: 計測の {} 往復目で、{} の答えが変わった{}", case.name, round + 1, label(lane.0, lane.1), tail(&got));
+                    let place = || format!("{}: the answer of {} changed in timing round {}{}", case.name, label(lane.0, lane.1), round + 1, tail(&got));
                     changed.entry(lane.0).or_insert_with(place);
                 }
                 times.entry(*lane).or_default().push(got.seconds);
@@ -427,12 +487,12 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
             let name = label(lane.0, lane.1);
             let mut ratios: Vec<f64> = theirs.iter().zip(mine).map(|(theirs, mine)| theirs / mine).collect();
             let (gain, verdict) = judge(&mut ratios, all.conf.min_gain);
-            let verdict = if *lane == (rival, main) { "（相手）".into() } else { format!("{gain:5.2} 倍 {verdict}") };
+            let verdict = if *lane == (rival, main) { "(baseline)".into() } else { format!("{gain:5.2}x {verdict}") };
             let small = peak > 0.0 && peak <= floor;
-            let size = if peak == 0.0 { "メモリ未計測".into() } else { format!("{}{:4.0} MB", if small { '≤' } else { ' ' }, peak.max(floor)) };
+            let size = if peak == 0.0 { "memory n/a".into() } else { format!("{}{:4.0} MB", if small { '≤' } else { ' ' }, peak.max(floor)) };
             let (least, most) = mine.iter().fold((f64::MAX, 0.0_f64), |(a, b), &t| (a.min(t), b.max(t)));
             let middle = median(mine) * 1000.0;
-            say!("    {name:<16} {middle:9.1} ms  （{:.1}〜{:.1}）  {size}  {verdict}", least * 1000.0, most * 1000.0);
+            say!("    {name:<16} {middle:9.1} ms  ({:.1}-{:.1})  {size}  {verdict}", least * 1000.0, most * 1000.0);
             let mb = if peak == 0.0 || small { "null".into() } else { rounded(peak, 1).to_string() };
             rows.push(format!(
                 "{{\"case\": {}, \"entry\": {}, \"ms\": {}, \"mb\": {mb}, \"gain\": {}, \"verdict\": {}}}",
@@ -441,7 +501,7 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
         }
         let share = fixed.unwrap_or(0.0) / median(&times[&(rival, main)]);
         if share > 0.2 {
-            say!("    注意: 起動などの固定の時間が約 {:.0}% ある。差が薄まって見えるので、入力を大きくして測り直す", share.min(1.0) * 100.0);
+            say!("    note: about {:.0}% is fixed cost such as startup, which hides differences. Use a larger input", share.min(1.0) * 100.0);
         }
     }
     (rows, changed)

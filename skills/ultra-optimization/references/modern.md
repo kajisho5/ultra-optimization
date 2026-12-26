@@ -396,7 +396,7 @@
 - 教え: 信頼の置き場所は設計できる。ただし、エネルギー・遅延・確率的最終性という代償を正直に数える。
 - 出典: https://dn721904.ca.archive.org/0/items/about-my-bitcoin-whitepaper/bitcoin.pdf
 
-### 33. Tor（Tor: The Second-Generation Onion Router）
+### 34. Tor（Tor: The Second-Generation Onion Router）
 - 内容: Dingledine、Mathewson、Syversonが2004年にUSENIX Securityで発表した。circuit単位の多層暗号で経路を隠し、perfect forward secrecy、directory server、exit policy、rendezvous pointを組み合わせた。
 - 核心: 完全な匿名性ではなく、実用的な低遅延との妥協点を選んだ。通信の両端を観測できる攻撃者による相関攻撃は防げないことを、論文自身が明記している。
 - 教え: セキュリティ設計は、脅威モデルと妥協点の明示が本体である。守れない範囲を言えることが信頼になる。

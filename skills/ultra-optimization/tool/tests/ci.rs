@@ -39,8 +39,8 @@ impl Repo {
     }
     fn lines(&self, args: &[&str]) -> (i32, Vec<String>, String) {
         let (code, out) = self.ultra(args, &[]);
-        let heads = ["合格  ", "前回の合格を使用  ", "失敗  ", "走らせる  "];
-        let lines = out.lines().filter(|l| heads.iter().any(|h| l.starts_with(h))).map(|l| l.split('（').next().unwrap().into()).collect();
+        let heads = ["passed  ", "passed before  ", "failed  ", "to run  "];
+        let lines = out.lines().filter(|l| heads.iter().any(|h| l.starts_with(h))).map(|l| l.split(" (").next().unwrap().into()).collect();
         (code, lines, out)
     }
     /// 走らせて、検査ごとの結果を確かめる。前に早く終わった順に並ぶので、順番は見ない
@@ -64,28 +64,28 @@ impl Repo {
 fn passes_are_used_until_something_changes() {
     let repo = repo("ci-basic");
     repo.checks(&[check("a", "right", "src/a.txt", "files = [\"src/a.txt\"]"), check("all", "right", "c.txt", "")]);
-    repo.says(&[], 0, &["合格  a", "合格  all"]);
-    repo.says(&[], 0, &["前回の合格を使用  a", "前回の合格を使用  all"]);
+    repo.says(&[], 0, &["passed  a", "passed  all"]);
+    repo.says(&[], 0, &["passed before  a", "passed before  all"]);
 
     // 大きさと更新時刻が同じでも、中身が変われば走らせ直す
     let file = repo.0.join("src/a.txt");
     let time = fs::metadata(&file).unwrap().modified().unwrap();
     repo.write("src/a.txt", "abd");
     File::options().append(true).open(&file).unwrap().set_modified(time).unwrap();
-    repo.says(&[], 0, &["合格  a", "合格  all"]);
+    repo.says(&[], 0, &["passed  a", "passed  all"]);
 
     // 関わりのないファイルなら、a は走らせない。まだ git に足していないファイルも、変更に数える
     repo.write("new.txt", "x");
-    repo.says(&[], 0, &["前回の合格を使用  a", "合格  all"]);
+    repo.says(&[], 0, &["passed before  a", "passed  all"]);
     // git が無視するファイルは数えない
     repo.write("out.log", "x");
-    repo.says(&[], 0, &["前回の合格を使用  a", "前回の合格を使用  all"]);
+    repo.says(&[], 0, &["passed before  a", "passed before  all"]);
     // 元に戻せば、前の合格がまた使える
     fs::remove_file(repo.0.join("new.txt")).unwrap();
-    repo.says(&[], 0, &["前回の合格を使用  a", "前回の合格を使用  all"]);
+    repo.says(&[], 0, &["passed before  a", "passed before  all"]);
     fs::remove_file(repo.0.join("src/b.txt")).unwrap();
-    repo.says(&["--list"], 0, &["前回の合格を使用  a", "走らせる  all"]);
-    repo.says(&["--all"], 0, &["合格  a", "合格  all"]);
+    repo.says(&["--list"], 0, &["passed before  a", "to run  all"]);
+    repo.says(&["--all"], 0, &["passed  a", "passed  all"]);
 }
 
 /// 通ったところまでは残し、次は失敗したものだけを、最初に走らせる
@@ -94,15 +94,15 @@ fn only_what_failed_runs_again() {
     let repo = repo("ci-failure");
     let checks = [check("a", "right", "src/a.txt", "files = [\"src\"]"), check("slow", "slow", "src/b.txt", "files = [\"src\"]"), check("c", "exits", "c.txt", "files = [\"c.txt\"]")];
     repo.checks(&checks);
-    repo.says(&[], 1, &["合格  a", "合格  slow", "失敗  c"]);
-    repo.says(&[], 1, &["前回の合格を使用  a", "前回の合格を使用  slow", "失敗  c"]);
+    repo.says(&[], 1, &["passed  a", "passed  slow", "failed  c"]);
+    repo.says(&[], 1, &["passed before  a", "passed before  slow", "failed  c"]);
     repo.write("src/a.txt", "x");
     // 失敗したもの → 初めてのもの → 早く終わるもの
     repo.checks(&[&checks[1..2], &checks[..1], &checks[2..], &[check("new", "right", "c.txt", "")]].concat());
-    repo.in_order(&["--list"], 0, &["走らせる  c", "走らせる  new", "走らせる  a", "走らせる  slow"]);
-    repo.in_order(&["--stop"], 1, &["失敗  c"]);
+    repo.in_order(&["--list"], 0, &["to run  c", "to run  new", "to run  a", "to run  slow"]);
+    repo.in_order(&["--stop"], 1, &["failed  c"]);
     repo.write("c.txt", "x");
-    repo.in_order(&[], 0, &["合格  c", "合格  new", "合格  a", "合格  slow"]);
+    repo.in_order(&[], 0, &["passed  c", "passed  new", "passed  a", "passed  slow"]);
 }
 
 /// --all で失敗したら、同じ中身で合格した記録も消す
@@ -111,13 +111,13 @@ fn a_failure_takes_the_old_pass_away() {
     let repo = repo("ci-flaky");
     // 1 回目は合格、2 回目は出力先がフォルダになっていて失敗する
     repo.checks(&[check("a", "right", "src/a.txt", "files = [\"src\"]")]);
-    repo.says(&[], 0, &["合格  a"]);
+    repo.says(&[], 0, &["passed  a"]);
     fs::remove_file(repo.0.join("out-a")).unwrap();
     fs::create_dir(repo.0.join("out-a")).unwrap();
-    repo.says(&[], 0, &["前回の合格を使用  a"]);
-    repo.says(&["--all"], 1, &["失敗  a"]);
+    repo.says(&[], 0, &["passed before  a"]);
+    repo.says(&["--all"], 1, &["failed  a"]);
     fs::remove_dir(repo.0.join("out-a")).unwrap();
-    repo.says(&[], 0, &["合格  a"]);
+    repo.says(&[], 0, &["passed  a"]);
 }
 
 #[test]
@@ -128,19 +128,19 @@ fn tools_and_environment_count() {
     repo.checks(&[check("a", "right", "src/a.txt", files)]);
     for (env, used) in [(&[][..], false), (&[], true), (&[("ULTRA_TEST", "")], false), (&[("ULTRA_TEST", "1")], false), (&[("ULTRA_TEST", "")], true)] {
         let (code, out) = repo.ultra(&[], env);
-        assert_eq!((code, out.contains("前回の合格を使用  a")), (0, used), "{env:?} {out}");
+        assert_eq!((code, out.contains("passed before  a")), (0, used), "{env:?} {out}");
     }
     // 道具の答えと、コマンドも材料になる
     repo.checks(&[check("a", "right", "src/a.txt", &format!("{files}\nwith = [['{me}', '--version']]"))]);
-    repo.says(&[], 0, &["合格  a"]);
-    repo.says(&[], 0, &["前回の合格を使用  a"]);
+    repo.says(&[], 0, &["passed  a"]);
+    repo.says(&[], 0, &["passed before  a"]);
     repo.checks(&[check("a", "stdout", "src/a.txt", files)]);
-    repo.says(&[], 0, &["合格  a"]);
+    repo.says(&[], 0, &["passed  a"]);
 
     // 材料を確かめられないときは、毎回走らせる
     repo.checks(&[check("a", "right", "src/a.txt", &format!("{files}\nwith = [['{me}', 'no-such-command']]"))]);
     for _ in 0..2 {
-        repo.says(&[], 0, &["合格  a"]);
+        repo.says(&[], 0, &["passed  a"]);
     }
 }
 
@@ -150,9 +150,9 @@ fn moving_inputs_are_not_recorded() {
     let repo = repo("ci-moving");
     // wavers は、走るたびに src の中のファイルを書き替える
     repo.checks(&[check("a", "wavers", "src/a.txt", "files = [\"src\"]"), check("b", "wavers", "c.txt", "files = [\"src/a.txt\"]")]);
-    for used in ["合格  b", "前回の合格を使用  b"] {
+    for used in ["passed  b", "passed before  b"] {
         let (code, out) = repo.ultra(&[], &[]);
-        assert!(code == 0 && out.contains("材料のファイルが変わったので記録しない") && out.contains("\n合格  a") && out.contains(used), "{out}");
+        assert!(code == 0 && out.contains("not recorded: listed files changed") && out.contains("\npassed  a") && out.contains(used), "{out}");
     }
 }
 
@@ -161,15 +161,15 @@ fn moving_inputs_are_not_recorded() {
 fn damaged_records_are_ignored() {
     let repo = repo("ci-damage");
     repo.checks(&[check("a", "right", "src/a.txt", "files = [\"src\"]")]);
-    repo.says(&[], 0, &["合格  a"]);
+    repo.says(&[], 0, &["passed  a"]);
     let page = fs::read_dir(repo.0.join(".ultra/passed")).unwrap().next().unwrap().unwrap().path();
     let text = fs::read_to_string(&page).unwrap();
     for damaged in ["", &text[..text.len() - 1], &text.replacen(|c: char| c.is_ascii_hexdigit(), "z", 1)] {
         fs::write(&page, damaged).unwrap();
-        repo.says(&["--list"], 0, &["走らせる  a"]);
+        repo.says(&["--list"], 0, &["to run  a"]);
     }
     fs::write(&page, text).unwrap();
-    repo.says(&["--list"], 0, &["前回の合格を使用  a"]);
+    repo.says(&["--list"], 0, &["passed before  a"]);
 }
 
 /// files の書き忘れは、--strict で見つける
@@ -177,10 +177,10 @@ fn damaged_records_are_ignored() {
 fn strict_finds_what_is_missing() {
     let repo = repo("ci-strict");
     repo.checks(&[check("good", "right", "src/a.txt", "files = [\"src\"]"), check("bad", "right", "c.txt", "files = [\"src\"]")]);
-    repo.says(&[], 0, &["合格  good", "合格  bad"]);
-    repo.says(&["--strict"], 1, &["合格  good", "失敗  bad"]);
+    repo.says(&[], 0, &["passed  good", "passed  bad"]);
+    repo.says(&["--strict"], 1, &["passed  good", "failed  bad"]);
     // 写しの中の結果は記録しない
-    repo.says(&[], 0, &["前回の合格を使用  good", "前回の合格を使用  bad"]);
+    repo.says(&[], 0, &["passed before  good", "passed before  bad"]);
 }
 
 /// 準備は、走らせる検査があるときだけ、1 回だけ。失敗したら、その検査の失敗にする
@@ -194,17 +194,17 @@ fn preparation() {
     assert_eq!(count(repo.ultra(&[], &[])), (0, 1));
     assert_eq!(count(repo.ultra(&[], &[])), (0, 0));
     repo.checks(&[check("a", "right", "src/a.txt", &more("no-such-command"))]);
-    repo.says(&[], 1, &["失敗  a"]);
+    repo.says(&[], 1, &["failed  a"]);
 }
 
 #[test]
 fn mistakes_in_the_settings() {
     let repo = repo("ci-mistakes");
     for (more, why) in [
-        ("file = [\"src\"]", "a の file は、知らない設定です"),
-        ("files = [\"scr\"]", "a の files の scr に当たるファイルがありません"),
-        ("files = \"src\"", "a の files は配列で書いてください"),
-        ("with = [\"rustc\"]", "a の with の 1 つ 1 つ は配列で書いてください"),
+        ("file = [\"src\"]", "a: unknown setting file"),
+        ("files = [\"scr\"]", "files of a: nothing matches scr"),
+        ("files = \"src\"", "files of a must be an array of strings"),
+        ("with = [\"rustc\"]", "each item in with of a must be an array of strings"),
     ] {
         repo.checks(&[check("a", "right", "src/a.txt", more)]);
         let (code, out) = repo.ultra(&[], &[]);
