@@ -284,6 +284,27 @@ impl Work {
         make(&self.conf.base, &self.conf.fill(&build, &vec![0; self.conf.knobs.len()]))
     }
 
+    /// 参照実装の写しを新しいフォルダで作ってみて、`cmd` が走らせるものが、本当にそこにできるか確かめる。
+    /// 別の所にある実行ファイルを走らせていると、何を書いても「差なし」になる
+    fn rehearse(&self) {
+        let name = "moves/0-check";
+        let folder = self.conf.base.join(name);
+        let _ = fs::remove_dir_all(&folder);
+        for (path, text) in self.source(".") {
+            let to = folder.join(path);
+            to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(&to, text)).unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", to.display())));
+        }
+        let made = self.build(name);
+        let missing = self.conf.entries[0].cmd.iter().find(|part| part.starts_with("{dir}/") && !self.conf.base.join(part.replace("{dir}", name)).exists());
+        let _ = fs::remove_dir_all(&folder);
+        if let Err(why) = made {
+            wrong_setting(&format!("a copy of source does not build in a folder of its own: {why}. Is something missing in source?"));
+        }
+        if let Some(part) = missing {
+            wrong_setting(&format!("the reference runs {part}, but build does not make it from source. Its cmd has to run what build makes, or every change would race a copy of the reference. Leave the reference where source names it; it needs no folder of its own"));
+        }
+    }
+
     /// 参照実装を測り、測れなかった事実を聞く
     fn ask(&mut self) -> u8 {
         if !self.steps.iter().any(|s| s.id == FACT) {
@@ -292,6 +313,7 @@ impl Work {
                 say!("Refused: race.toml holds candidates already ({}). Start from the reference: take them out, and do not write a faster version yet.", extra.join(", "));
                 return 1;
             }
+            self.rehearse();
             self.build(".").unwrap_or_else(|why| wrong_setting(&format!("the reference does not build: {why}")));
             let mut conf = self.conf.clone();
             conf.settle();

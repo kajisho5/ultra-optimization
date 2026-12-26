@@ -75,6 +75,13 @@ fn next() {
     let conf = |more: &str| fs::write(at.join("race.toml"), format!("{top}{more}{broken}{cases}")).unwrap();
     let next = |more: &[&str]| ultra(&at, &[&["next", "race.toml"], more].concat());
 
+    // ビルドで作らないものを走らせる設定は、始める前に断る
+    fs::create_dir(at.join("ref")).unwrap();
+    fs::write(at.join("ref/kind"), "slow\n").unwrap();
+    fs::write(at.join("race.toml"), format!("{top}{broken}{cases}").replace("@{dir}/src/main.rs'", "{dir}/ref/kind'").replace(&format!("cmd = ['{entrant}', '{{dir}}"), &format!("cmd = ['{entrant}', 'slow', '{{dir}}"))).unwrap();
+    let (code, out) = next(&[]);
+    assert!(code == 2 && out.contains("runs {dir}/ref/kind, but build does not make it") && !at.join("moves/0-check").exists(), "{out}");
+
     // 先に候補を作ってあれば断る
     conf(&format!("[[entry]]\nname = 'mine'\ncmd = ['{entrant}', 'right', '{{in}}', '{{out}}']\n"));
     let (code, out) = next(&[]);

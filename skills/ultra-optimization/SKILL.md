@@ -34,7 +34,7 @@ The work goes in this order. Do not write a faster version before step 6 hands y
 3. `ultra next race.toml`: it hands you six changes at a time, you write all six, it races them. Again, until it says done
 4. Steps 7 and 8. The report includes the output of `ultra next race.toml --report`
 
-**Do not pick ideas yourself.** Left to choose, an agent tries the few it likes and forgets the rest. Do not open `references/moves.md`, `modern.md` or `classics.md`.
+**Do not pick ideas yourself.** Left to choose, an agent tries the few it likes and forgets the rest. Do not open `moves.md`, `modern.md` or `classics.md` in `references/`.
 
 For a whole project, two short lists are worth reading: `ultra lookup --step 1 2 3 4` before you start, and `ultra lookup --step 7 8` before you finish.
 
@@ -73,7 +73,7 @@ rounds = 7
 source = ["main.rs"]     # what a change may touch. For cargo: ["Cargo.toml", "Cargo.lock", "src"]
 build = ["rustc", "-O", "--edition", "2021", "-o", "{dir}/main", "{dir}/main.rs"]   # {dir}: the folder of each candidate
 
-[[entry]]                # the reference
+[[entry]]                # the reference: main.rs as it is, where it is. cmd runs what build makes
 name = "reference"
 cmd = ["{dir}/main", "{in}", "{out}"]
 
@@ -114,7 +114,7 @@ Read [references/cache.md](references/cache.md) before you build one. Break any 
 - If some of the key's ingredients cannot be read, if a hash does not match, or if you cannot list all the ingredients, compute as usual. Never let the job fail because of the cache.
 - Do not store answers that failed, were cut short or timed out.
 
-Put `{cache}` in a candidate's `cmd`, and the judge tries old answers and damaged stored data by itself. Always include an implementation that goes by modification time, with `broken = true`.
+Put `{cache}` in a candidate's `cmd`, and the judge tries old answers and damaged stored data by itself. Always include one that goes by modification time, with `broken = true`.
 
 If CI, tests or lint are slow, use `ultra ci` instead of building your own cache. It skips a check that passed before until a file it depends on changes, and runs only what failed or changed. Read [references/ci.md](references/ci.md) before you add it.
 
@@ -158,7 +158,7 @@ Put the last tidy-up (renaming, comments, removed leftovers) through the same ra
 
 **If that brings nothing either, switch to a relay**: hand over to a fresh session with only the rules, the reference, the judge and the current best with its comments removed. Someone else decides whether it passed, with inputs the runner has not seen. Read [references/relay.md](references/relay.md) first.
 
-If you cannot start a new session, write one candidate from the rules alone, without looking at the current best, and move only the parts that win into the best. If that changes nothing, stop.
+If you cannot start one, write one candidate from the rules alone, without looking at the current best, and move only the parts that win into the best. If that changes nothing, stop.
 
 ## 7. Lock it in
 

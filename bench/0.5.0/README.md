@@ -88,3 +88,9 @@ The tool now measures what it can, puts changes that cut the amount of work firs
 - A task is passed if every answer is right, D is not slower than A, and D uses at most 1.5 times the tokens of A.
 - Both passed: release. One: say for which kind it helps, and ask before releasing. None: ask whether only `sweep` and the parts stay.
 - The results are published either way.
+
+### After `log`, before `blur`
+
+`log`, times the original (big1001 / big1002), all answers right: A 33.6x / 34.6x with 128,169 tokens, D 37.9x / 43.8x with 181,833 (1.42 times as many). By the numbers this is a pass. **By the method it is not**: the agent wrote a race.toml whose reference ran `{dir}/ref/main` while the build made `{dir}/main`, so the whole first round raced copies of the original and nothing was faster. The tool did not notice. The agent did, dropped the rounds, and used ideas of its own.
+
+Changed because of this: before the first round, `ultra next` builds a copy of the source in an empty folder and refuses if the program that `cmd` runs is not there afterwards. `blur` runs with that. `log` is not run again.
