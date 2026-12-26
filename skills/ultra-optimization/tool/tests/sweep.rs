@@ -3,6 +3,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// 時間を測る試験どうしが重なると、混んだ計算機では差が見えなくなる。このファイルの試験は 1 つずつ走らせる
+static TURN: Mutex<()> = Mutex::new(());
+fn alone() -> MutexGuard<'static, ()> {
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn folder(name: &str) -> PathBuf {
     let at = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
@@ -24,7 +31,7 @@ compile_error!("this value does not build");
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let data = std::fs::read(&args[1]).unwrap();
-    let wait = if cfg!(speed = "60") { 60 } else if cfg!(speed = "30") { 30 } else { 5 };
+    let wait = if cfg!(speed = "slow") { 250 } else if cfg!(speed = "fast") { 50 } else { 5 };
     std::thread::sleep(std::time::Duration::from_millis(wait + args[3].parse::<u64>().unwrap()));
     let end = if cfg!(speed = "wrong") || args[3] == "1" { "!" } else { "" };
     std::fs::write(&args[2], format!("{}{end}", data.len())).unwrap();
@@ -33,6 +40,7 @@ fn main() {
 /// いちばん速い正しい値を見つけ、間違えた値は速くても採らず、最後はその値で作ってある
 #[test]
 fn sweep() {
+    let _turn = alone();
     let at = folder("sweep");
     fs::write(at.join("prog.rs"), PROGRAM).unwrap();
     let prog = format!("./prog{}", std::env::consts::EXE_SUFFIX);
@@ -40,14 +48,14 @@ fn sweep() {
         let text = format!(
             "rounds = 5\nbuild = ['rustc', '--cfg', 'speed=\"{{speed}}\"', '-A', 'unexpected_cfgs', '-o', '{prog}', 'prog.rs']\n\
              [[entry]]\nname = \"it\"\ncmd = ['{prog}', '{{in}}', '{{out}}', '{{more}}']\n[[case]]\nname = \"a\"\nin = \"a.bin\"\n\
-             [[knob]]\nname = \"speed\"\nvalues = [{speeds}]\n[[knob]]\nname = \"more\"\nvalues = [\"40\", \"0\", \"1\"]\n"
+             [[knob]]\nname = \"speed\"\nvalues = [{speeds}]\n[[knob]]\nname = \"more\"\nvalues = [\"200\", \"0\", \"1\"]\n"
         );
         fs::write(at.join("race.toml"), text).unwrap();
     };
-    conf("'60', '30', 'wrong', 'no build'");
+    conf("'slow', 'fast', 'wrong', 'no build'");
     let (code, out) = ultra(&at, &["sweep", "race.toml"]);
-    assert!(code == 0 && out.contains("speed=no build: does not build") && out.contains("speed=wrong more=40: disqualified"), "{out}");
-    assert!(out.contains("Use speed=30 more=0 (") && out.contains("faster)"), "{out}");
+    assert!(code == 0 && out.contains("speed=no build: does not build") && out.contains("speed=wrong more=200: disqualified"), "{out}");
+    assert!(out.contains("Use speed=fast more=0 (") && out.contains("faster)"), "{out}");
     let left = Command::new(at.join(&prog)).args(["a.bin", "left", "0"]).current_dir(&at).status().unwrap();
     assert!(left.success() && fs::read_to_string(at.join("left")).unwrap() == "10");
 
@@ -55,7 +63,7 @@ fn sweep() {
     fs::write(at.join("race.toml"), "[[entry]]\nname = \"a\"\ncmd = [\"a\"]\n[[case]]\nname = \"a\"\n[[knob]]\nname = \"x\"\nvalues = [\"1\", \"2\"]\n").unwrap();
     let (code, out) = ultra(&at, &["sweep", "race.toml"]);
     assert!(code == 2 && out.contains("{x} is in no cmd"), "{out}");
-    conf("'60'");
+    conf("'slow'");
     let (code, out) = ultra(&at, &["sweep", "race.toml"]);
     assert!(code == 2 && out.contains("two or more"), "{out}");
 }
@@ -63,6 +71,7 @@ fn sweep() {
 /// 事実を聞き、まとめて渡し、書き忘れを断り、結果は競走で決める
 #[test]
 fn next() {
+    let _turn = alone();
     let at = folder("next");
     let entrant = Path::new(env!("CARGO_BIN_EXE_ultra")).with_file_name("examples").join(format!("entrant{}", std::env::consts::EXE_SUFFIX));
     let entrant = entrant.display();
@@ -166,6 +175,7 @@ fn next() {
 /// 行を 2 倍にすると 4 倍かかるプログラムは、組を比べていると分かる
 #[test]
 fn growth_is_measured() {
+    let _turn = alone();
     let at = folder("growth");
     fs::write(at.join("lines.txt"), "x\n".repeat(400)).unwrap();
     let entrant = Path::new(env!("CARGO_BIN_EXE_ultra")).with_file_name("examples").join(format!("entrant{}", std::env::consts::EXE_SUFFIX));
