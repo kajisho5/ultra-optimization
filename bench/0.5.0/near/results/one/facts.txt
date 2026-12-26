@@ -1,0 +1,18 @@
+interpreted: no, the program is compiled Rust
+waits: no, it reads one small file and computes for 0.7 s
+small-io: no, one read and one write of the whole file
+same-run: no, nothing says that an input comes back
+same-step: no, every pair of points is computed for itself
+searches: yes
+pairs: yes
+sorts: no, main.rs sorts nothing
+text: yes
+choices: no, it counts pairs and chooses nothing
+inexact: no, the output has to stay the same for any input
+large: yes
+pointers: yes
+allocates: yes
+ranges: yes
+stages: yes
+few-inputs: no, the hot loop takes two pairs of 64-bit numbers
+long: yes

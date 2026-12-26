@@ -11,6 +11,7 @@ pub enum Value {
 }
 pub type Table = Vec<(String, Value)>;
 
+#[derive(Clone)]
 pub struct Entry {
     pub name: String,
     pub cmd: Vec<String>,
@@ -26,6 +27,7 @@ impl Entry {
         self.cmd.iter().any(|part| part.contains("{threads}"))
     }
 }
+#[derive(Clone)]
 pub struct Case {
     pub name: String,
     pub input: Option<PathBuf>,
@@ -33,13 +35,26 @@ pub struct Case {
     pub time: bool,
 }
 /// 答えが守るべき性質。`cmd` は、終了コード 0 で合格、1 で失格
+#[derive(Clone)]
 pub struct Law {
     pub name: String,
     pub cmd: Vec<String>,
     /// 最後の行に出た数字の上限
     pub max: Option<f64>,
 }
+/// 総当たりする設定。`cmd` と `build` の `{名前}` に、値が 1 つずつ入る。1 つ目が今の値
+#[derive(Clone)]
+pub struct Knob {
+    pub name: String,
+    pub values: Vec<String>,
+}
+#[derive(Clone)]
 pub struct Conf {
+    pub knobs: Vec<Knob>,
+    /// 設定を変えるたびに走らせる、ビルドのコマンド
+    pub build: Option<Vec<String>>,
+    /// `ultra next` が候補のフォルダへ写すファイルとフォルダ
+    pub source: Vec<String>,
     /// 偽なら、参照実装とのバイトの比較をせず、`laws` だけで決める
     pub compare: bool,
     pub laws: Vec<Law>,
@@ -249,9 +264,24 @@ pub fn read(path: &Path, kinds: &[&str]) -> Result<(PathBuf, Vec<Vec<Table>>), S
     Ok((base.parent().unwrap_or(Path::new("/")).to_path_buf(), all))
 }
 
+impl Conf {
+    /// 総当たりしないときは、どの設定も 1 つ目の値にする
+    pub fn settle(&mut self) {
+        let first: Vec<usize> = vec![0; self.knobs.len()];
+        for i in 0..self.entries.len() {
+            self.entries[i].cmd = self.fill(&self.entries[i].cmd, &first);
+        }
+    }
+    /// `{設定の名前}` を、`chosen` 番目の値に置き換える。`{dir}` は、候補のフォルダに替えてなければ、今のフォルダにする
+    pub fn fill(&self, parts: &[String], chosen: &[usize]) -> Vec<String> {
+        let fill = |part: &String| self.knobs.iter().zip(chosen).fold(part.replace("{dir}", "."), |part, (knob, &i)| part.replace(&format!("{{{}}}", knob.name), &knob.values[i]));
+        parts.iter().map(fill).collect()
+    }
+}
+
 pub fn load(path: &Path) -> Result<Conf, String> {
-    let (base, all) = read(path, &["entry", "case", "law"])?;
-    let [top, entries, cases, laws] = &all[..] else { unreachable!("表は 3 種類") };
+    let (base, all) = read(path, &["entry", "case", "law", "knob"])?;
+    let [top, entries, cases, laws, knobs] = &all[..] else { unreachable!("表は 4 種類") };
     if entries.is_empty() || yes(&entries[0], "broken", false)? {
         return Err("the first [[entry]] must be the reference".into());
     }
@@ -267,10 +297,26 @@ pub fn load(path: &Path) -> Result<Conf, String> {
         return Err("compare = false needs an entry that is broken on purpose (broken = true), or nobody knows whether the laws catch anything".into());
     }
 
-    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, compare, laws: vec![], base, entries: vec![], cases: vec![] };
+    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, compare, laws: vec![], knobs: vec![], build: None, source: vec![], base, entries: vec![], cases: vec![] };
     for (table, name) in entries.iter().zip(entry_names) {
         let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("cmd of {name}"))?;
         out.entries.push(Entry { broken: yes(table, "broken", false)?, name, cmd });
+    }
+    out.build = get(&top[0], "build").map(|build| list(build, "build")).transpose()?;
+    out.source = get(&top[0], "source").map(|source| list(source, "source")).transpose()?.unwrap_or_default();
+    for (table, name) in knobs.iter().zip(names("knob", knobs)?) {
+        let values = list(get(table, "values").unwrap_or(&Value::Yes(false)), &format!("values of {name}"))?;
+        if ["in", "out", "ref", "cache", "threads", "dir"].contains(&&*name) {
+            return Err(format!("a knob cannot be called {name}, because {{{name}}} already means something else"));
+        }
+        if values.len() < 2 || values.iter().enumerate().any(|(i, value)| values[..i].contains(value)) {
+            return Err(format!("values of {name} needs two or more different strings"));
+        }
+        let mark = format!("{{{name}}}");
+        if !out.build.iter().chain(out.entries.iter().map(|e| &e.cmd)).flatten().any(|part| part.contains(&mark)) {
+            return Err(format!("{mark} is in no cmd and not in build, so the knob changes nothing"));
+        }
+        out.knobs.push(Knob { name, values });
     }
     for (table, name) in laws.iter().zip(law_names) {
         let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("cmd of {name}"))?;

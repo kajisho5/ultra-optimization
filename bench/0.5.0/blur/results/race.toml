@@ -1,0 +1,123 @@
+rounds = 7
+source = ["main.rs"]
+build = ["rustc", "-O", "--edition", "2021", "-o", "{dir}/main", "{dir}/main.rs"]
+
+[[entry]]
+name = "reference"
+cmd = ["{dir}/main", "{in}", "{out}"]
+
+[[entry]]
+name = "broken"
+cmd = ["/tmp/uo/cmp/run/D-blur/broken/main", "{in}", "{out}"]
+broken = true
+
+[[case]]
+name = "empty"
+in = "cases/empty"
+time = false
+
+[[case]]
+name = "short"
+in = "cases/short"
+time = false
+
+[[case]]
+name = "one"
+in = "cases/one"
+time = false
+
+[[case]]
+name = "two"
+in = "cases/two"
+time = false
+
+[[case]]
+name = "zero_w"
+in = "cases/zero_w"
+time = false
+
+[[case]]
+name = "zero_h"
+in = "cases/zero_h"
+time = false
+
+[[case]]
+name = "equal"
+in = "cases/equal"
+time = false
+
+[[case]]
+name = "rand_small"
+in = "cases/rand_small"
+time = false
+
+[[case]]
+name = "rand_tall"
+in = "cases/rand_tall"
+time = false
+
+[[case]]
+name = "rand_wide"
+in = "cases/rand_wide"
+time = false
+
+[[case]]
+name = "rand_med"
+in = "cases/rand_med"
+time = false
+
+[[case]]
+name = "trunc"
+in = "cases/trunc"
+time = false
+
+[[case]]
+name = "trail"
+in = "cases/trail"
+time = false
+
+[[case]]
+name = "damaged_header"
+in = "cases/damaged_header"
+time = false
+
+[[case]]
+name = "example"
+in = "cases/example"
+
+[[case]]
+name = "big_noise"
+in = "cases/big_noise"
+
+[[case]]
+name = "big_grad"
+in = "cases/big_grad"
+
+[[entry]]
+name = "flat"
+cmd = ["/tmp/uo/cmp/run/D-blur/moves/3-flat-layout/winner", "{in}", "{out}"]
+
+[[case]]
+name = "new_a"
+in = "cases/new_a"
+time = false
+
+[[case]]
+name = "new_b"
+in = "cases/new_b"
+time = false
+
+[[case]]
+name = "new_c"
+in = "cases/new_c"
+time = false
+
+[[case]]
+name = "new_d"
+in = "cases/new_d"
+time = false
+
+[[case]]
+name = "new_e"
+in = "cases/new_e"
+time = false

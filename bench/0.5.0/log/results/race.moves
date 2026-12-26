@@ -1,0 +1,30 @@
+(fact)	yes	long	1.000	one run takes 1276.0 ms, and there are 2 cores
+(fact)	no	waits	1.000	1275.1 ms of CPU time in 1276.0 ms
+(fact)	no	interpreted	1.000	the program is compiled Rust
+(fact)	no	small-io	1.000	it reads the whole file once and writes one file at the end
+(fact)	no	same-run	1.000	the input is read once per run
+(fact)	no	same-step	1.000	no expensive step gets equal values again within one run
+(fact)	yes	searches	1.000	for each line the loop `for user in users.iter_mut()` scans every user to find the name
+(fact)	yes	pairs	1.000	that scan sits inside the loop over the lines, so the time grows with lines times users
+(fact)	yes	sorts	1.000	each user's times are sorted and the rows are sorted by total
+(fact)	yes	text	1.000	each line is split on spaces, parsed and lowercased
+(fact)	no	choices	1.000	there is no search through possibilities
+(fact)	no	inexact	1.000	the output must be exact
+(fact)	yes	large	1.000	the 7 MB input is read into one string and each user keeps a growing Vec
+(fact)	yes	pointers	1.000	a Vec of User structs holds Strings and Vecs
+(fact)	yes	allocates	1.000	each line builds a Vec<String>, a lowercased String and clones of the name
+(fact)	yes	ranges	1.000	the total and the 95th percentile are computed over each user's list of times
+(fact)	yes	stages	1.000	there is a parse stage, then a sort-and-aggregate stage, then a format stage
+(fact)	no	few-inputs	1.000	the hot values are not small inputs
+numbers	given	moves/1-numbers	1.000	from .
+index-lookup	given	moves/1-index-lookup	1.000	from .
+precompute	given	moves/1-precompute	1.000	from .
+top-k	given	moves/1-top-k	1.000	from .
+sort	given	moves/1-sort	1.000	from .
+one-pass	given	moves/1-one-pass	1.000	from .
+precompute	none	moves/1-precompute	1.000	Not applied. Each user's total and 95th percentile are computed once, from data read once. Nothing is asked twice of the same data, so there is nothing to prepare ahead. 
+one-pass	none	moves/1-one-pass	1.000	Not applied on its own. The nested loop is the scan over users for each line; a single hash lookup per line (1-index-lookup) removes it. A sweep needs events sorted by time, but the grouping key is the name, so a sweep would add a sort without removing any work. 
+numbers	no difference	moves/1-numbers	0.994	12 lines changed
+index-lookup	slower	moves/1-index-lookup	0.883	14 lines changed
+top-k	slower	moves/1-top-k	0.973	11 lines changed
+sort	no difference	moves/1-sort	0.976	9 lines changed
