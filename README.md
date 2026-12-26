@@ -304,7 +304,7 @@ The winner is level with C on the image and 6% behind it on the JSON file, witho
 
 | Program | Without the skill | With it | How the agent worked with it |
 |---|--:|--:|---|
-| Counting close points | 129× | 185× | own idea first |
+| Counting close points | 129× | 185× (void) | own idea first, but did not follow the method |
 | | | 116× | version 0.4.0, chose from the library |
 | | | 109× | took its changes from the tool |
 | Summing up a log | 34× | 41× | own idea in the end |
