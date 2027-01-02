@@ -2,7 +2,7 @@
 
 use crate::conf::{self, Conf, Entry};
 use crate::race::{Verdict, duel, wrong_setting};
-use crate::run::{Scratch, program};
+use crate::run::{Scratch, program, weigh};
 use crate::{flag, many, misuse, no_more_options, number, option, quiet, say};
 use std::fs;
 use std::path::Path;
@@ -26,8 +26,11 @@ The value goes wherever {lto} stands: in build, or in the cmd of an entry (a buf
 threshold between two ways). With build, the program named first in cmd is copied after each build, so it has to be one
 file that runs from anywhere. Without build, only cmd changes. For steps such as PGO, let build call a script.
 
+With goal = "size" at the top of race.toml and weigh or pack in the entry, the smallest one wins, whatever it does to the
+speed. How much faster or slower it got stands next to it. At the same size, the faster one wins.
+
 Six knobs with three values are 729 combinations, but 12 races one at a time. What only helps in combination can be
-missed. At the end, every changed knob is put back once, and stays back if that is not slower.
+missed. At the end, every changed knob is put back once, and stays back if that is not slower (or larger).
 
 A value that changes an answer, or does not build, is out. At the end, the winning values race the first ones directly, and
 the last build is made with whichever won.
@@ -65,16 +68,25 @@ impl Sweep<'_> {
     /// この設定で作った実行ファイルを、次のビルドで消えない所へ写す
     fn entry(&mut self, chosen: &[usize]) -> Result<Entry, String> {
         self.build(chosen)?;
-        let mut cmd = self.conf.fill(&self.conf.entries[self.at].cmd, chosen);
-        let from = program(&self.conf.base, &cmd[0]);
+        let mut entry = self.conf.entries[self.at].map(|parts| self.conf.fill(parts, chosen));
+        // 次のビルドで変わってしまうので、今のうちに量る
+        entry.weight = Some(weigh(&self.conf.base, &entry.weigh)?);
+        let from = program(&self.conf.base, &entry.cmd[0]);
         if self.conf.build.is_some() && from.is_file() {
             self.made += 1;
             let folder = self.scratch.at(&self.made.to_string());
             let to = folder.join(from.file_name().unwrap_or_default());
             fs::create_dir(&folder).and_then(|()| fs::copy(&from, &to)).map_err(|e| format!("cannot copy {} ({e})", from.display()))?;
-            cmd[0] = to.to_string_lossy().into_owned();
+            // 詰めるのと戻すのが同じプログラムなら、どちらも写しを使う
+            let (old, new) = (entry.cmd[0].clone(), to.to_string_lossy().into_owned());
+            match &mut entry.pack {
+                Some(pack) if pack[0] != old => return Err(format!("pack and cmd have to start the same program, because only {old} is kept after a build")),
+                Some(pack) => pack[0] = new.clone(),
+                None => {}
+            }
+            entry.cmd[0] = new;
         }
-        Ok(Entry { name: self.label(chosen), cmd, broken: false })
+        Ok(Entry { name: self.label(chosen), broken: false, ..entry })
     }
     /// 参照実装とわざと壊した実装に、`others` を足したもの
     fn with(&self, others: &[&Entry]) -> Conf {
@@ -83,7 +95,7 @@ impl Sweep<'_> {
         conf.entries = vec![];
         for (i, e) in self.conf.entries.iter().enumerate().filter(|(i, e)| *i == 0 || e.broken) {
             // 参照実装そのものを変えていくときは、最初の設定で作った写しを参照実装にする
-            conf.entries.push(if i == self.at { others[0].clone() } else { Entry { cmd: self.conf.fill(&e.cmd, &first), ..e.clone() } });
+            conf.entries.push(if i == self.at { others[0].clone() } else { e.map(|parts| self.conf.fill(parts, &first)) });
         }
         conf.entries[0].name = "(reference)".into();
         conf.entries.extend(others.iter().map(|&e| e.clone()));
@@ -140,10 +152,10 @@ pub fn main(mut args: Vec<String>) -> u8 {
                 say!("  {name}: disqualified, {wrong}");
             }
         }
-        let won = verdicts.iter().enumerate().filter(|(_, v)| v.word == "faster").max_by(|a, b| a.1.gain.total_cmp(&b.1.gain));
+        let won = verdicts.iter().enumerate().filter(|(_, v)| v.wins()).max_by(|a, b| a.1.smaller.total_cmp(&b.1.smaller).then(a.1.gain.total_cmp(&b.1.gain)));
         if let Some((i, verdict)) = won {
             let (other, entry) = rivals.swap_remove(i);
-            say!("  -> {}={}, {:.2}x", knob.name, knob.values[other[k]], verdict.gain);
+            say!("  -> {}={}, {}", knob.name, knob.values[other[k]], verdict.how(conf.smallest));
             (chosen, best) = (other, entry);
         } else {
             say!("  -> stays {}", knob.values[chosen[k]]);
@@ -160,7 +172,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
             tried += 1;
             let Ok(entry) = sweep.entry(&other) else { continue };
             let verdict = duel(sweep.with(&[&first, &best, &entry]), &best.name, std::slice::from_ref(&entry.name), rounds);
-            if ["no difference", "faster"].contains(&verdict[0].word) {
+            if verdict[0].wins() || verdict[0].word == "no difference" {
                 say!("  -> {} goes back to {}", conf.knobs[k].name, conf.knobs[k].values[0]);
                 (chosen, best) = (other, entry);
             }
@@ -168,14 +180,14 @@ pub fn main(mut args: Vec<String>) -> u8 {
     }
     // 1 つずつの勝ちが偶然だったこともある。始めの設定と直接競わせて、勝たなければ始めの設定に戻す
     let gain = if best.name == first.name { None } else { duel(sweep.with(&[&first, &best]), &first.name, std::slice::from_ref(&best.name), rounds).pop() };
-    let gain = gain.filter(|verdict| verdict.word == "faster");
+    let gain = gain.filter(Verdict::wins);
     if let Err(e) = sweep.build(if gain.is_some() { &chosen } else { &start }) {
         misuse(&format!("the last build failed: {e}"));
     }
     say!("\n{} tried.", many(tried, "setting"));
     match gain {
-        Some(verdict) => say!("Use {} ({:.2}x, faster)", best.name, verdict.gain),
-        None => say!("Keep {}: nothing was clearly faster", first.name),
+        Some(verdict) => say!("Use {} ({}{})", best.name, verdict.how(conf.smallest), if conf.smallest { "" } else { ", faster" }),
+        None => say!("Keep {}: nothing was {}", first.name, if conf.smallest { "smaller" } else { "clearly faster" }),
     }
     0
 }

@@ -200,6 +200,16 @@ ultra race race.toml --check
 - **One measurement at a time.** Races that run on the same machine wait for each other before they time anything. `ultra busy -- cargo build` keeps a build out of the way too.
 - **It fails loudly.** If a candidate is wrong, or if the planted mistake gets through, the exit code is 1.
 
+- **Small instead of fast.** With `goal = "size"`, the judge weighs what a program packs, a build or an app, and the smallest correct one is best. Unpacking happens without the original in sight, and what the packer leaves beside its file is thrown away.
+
+```text
+Size (bytes, against copy)
+  text
+    copy                     744,972  (baseline)
+    gzip -9                  276,279  62.9% smaller
+    xz -9e                   207,016  72.2% smaller
+```
+
 - **More than one right answer.** For images or approximations, you write laws that every answer has to obey, such as "the error is at most 0.01". The planted mistake has to break one of them, or the judge refuses to start.
 
 ## The red card
@@ -266,7 +276,7 @@ It changes nothing in your project, and the output and the exit code of the comm
 
 **Your agent's own idea first.** Then two things that catch what it did not think of.
 
-**Settings, without an agent.** [`ultra sweep`](skills/ultra-optimization/tool/src/sweep.rs) builds and races every value of every setting by itself, one setting at a time, and keeps what wins: compiler flags, buffer sizes, thresholds, the number of threads. It costs no tokens.
+**Settings, without an agent.** [`ultra sweep`](skills/ultra-optimization/tool/src/sweep.rs) builds and races every value of every setting by itself, one setting at a time, and keeps what wins: compiler flags, buffer sizes, thresholds, the number of threads. It costs no tokens. With `goal = "size"`, it looks for the smallest build: a word counter of ten lines in Rust went from 466 KB, the normal release build, to 294 KB (37% smaller) at the same speed. Ten builds with four settings found that.
 
 **A list of ideas.** [45 changes that make code faster, and lists for making things smaller, for cheaper arithmetic and for shorter code](skills/ultra-optimization/references/ideas.md), on one page. For three of them, there are [tested Rust files to connect](skills/ultra-optimization/parts), without `unsafe` or dependencies: finding close points, spreading work over all cores, and reading and writing numbers.
 
@@ -329,7 +339,7 @@ The tests run on x64 Linux, ARM macOS and x64 Windows. On the other three, the f
 
 - **Evidence, not proof.** The judge compares answers on the cases it is given. For small functions, the skill suggests a proof tool such as [Kani](https://github.com/model-checking/kani).
 - **Repeatable programs only.** If the output depends on the clock, on chance or on the network, that has to be fixed first.
-- **No judge for size yet.** `ultra race` compares answers, time and memory, not the size of files. For compression, it can check the way there and back; the sizes, the agent has to note itself.
+- **Sizes can still be faked on purpose.** The judge keeps only the packed file between packing and unpacking, and counts the unpacker if you name it. It does not search the disk for data that a packer has hidden elsewhere.
 - **The relay is new.** Its steps have been tried out, but not how much speed a second or third session adds.
 - **Timings vary.** A busy or virtual machine blurs small gains. The judge then reports no difference rather than a lucky win.
 

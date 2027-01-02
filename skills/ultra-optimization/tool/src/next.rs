@@ -472,7 +472,7 @@ impl Work {
         if !ready.is_empty() {
             let mut conf = self.conf.clone();
             let first = conf.entries[0].clone();
-            let at = |folder: &str| Entry { name: folder.into(), cmd: first.cmd.iter().map(|part| part.replace("{dir}", folder)).collect(), broken: false };
+            let at = |folder: &str| Entry { name: folder.into(), broken: false, ..first.map(|parts| parts.iter().map(|part| part.replace("{dir}", folder)).collect()) };
             // 前の候補の実行ファイルは、消してあることもある
             if top != "." {
                 self.build(&top).unwrap_or_else(|why| wrong_setting(&format!("{top} does not build any more: {why}")));
@@ -566,6 +566,9 @@ pub fn main(mut args: Vec<String>) -> u8 {
         misuse("use one of --facts, --judge, --all and --report at a time");
     }
     let conf = conf::load(Path::new(path)).unwrap_or_else(|e| wrong_setting(&e));
+    if conf.smallest {
+        wrong_setting("ultra next only hands out changes for speed, so it does not go with goal = \"size\". For size, see \"Smaller\" in references/ideas.md, and ultra sweep");
+    }
     if conf.source.is_empty() || !conf.entries[0].cmd.iter().any(|part| part.contains("{dir}")) {
         wrong_setting("ultra next needs source = [...] at the top, and {dir} in the cmd of the reference (see ultra next --help)");
     }

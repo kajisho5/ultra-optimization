@@ -16,11 +16,24 @@ pub struct Entry {
     pub name: String,
     pub cmd: Vec<String>,
     pub broken: bool,
+    /// `{in}` を `{packed}` に詰めるコマンド。あれば、`cmd` は `{packed}` から答えに戻す
+    pub pack: Option<Vec<String>>,
+    /// 重さを量るファイルとフォルダ（実行ファイル、アプリ、戻すプログラムなど）
+    pub weigh: Vec<String>,
+    /// 量り終えた重さ。作り直すと消えるものは、先に量っておく
+    pub weight: Option<u64>,
 }
 impl Entry {
+    fn says(&self, mark: &str) -> bool {
+        self.cmd.iter().chain(self.pack.iter().flatten()).any(|part| part.contains(mark))
+    }
+    /// コマンドと、量るものの場所を、まとめて書きかえる
+    pub fn map(&self, change: impl Fn(&[String]) -> Vec<String>) -> Entry {
+        Entry { cmd: change(&self.cmd), pack: self.pack.as_ref().map(|pack| change(pack)), weigh: change(&self.weigh), ..self.clone() }
+    }
     /// 前の結果を使い回す候補か
     pub fn reuses(&self) -> bool {
-        self.cmd.iter().any(|part| part.contains("{cache}"))
+        self.says("{cache}")
     }
     /// 答えをファイルに書く候補か
     pub fn writes(&self) -> bool {
@@ -28,7 +41,7 @@ impl Entry {
     }
     /// スレッドの数を変えられる候補か
     pub fn spreads(&self) -> bool {
-        self.cmd.iter().any(|part| part.contains("{threads}"))
+        self.says("{threads}")
     }
 }
 #[derive(Clone)]
@@ -65,6 +78,8 @@ pub struct Conf {
     pub base: PathBuf,
     pub rounds: usize,
     pub min_gain: f64,
+    /// 真なら、速さではなく小ささで 1 位を決める（goal = "size"）
+    pub smallest: bool,
     pub entries: Vec<Entry>,
     pub cases: Vec<Case>,
 }
@@ -273,7 +288,7 @@ impl Conf {
     pub fn settle(&mut self) {
         let first: Vec<usize> = vec![0; self.knobs.len()];
         for i in 0..self.entries.len() {
-            self.entries[i].cmd = self.fill(&self.entries[i].cmd, &first);
+            self.entries[i] = self.entries[i].map(|parts| self.fill(parts, &first));
         }
     }
     /// `{設定の名前}` を、`chosen` 番目の値に置き換える。`{dir}` は、候補のフォルダに替えてなければ、今のフォルダにする
@@ -301,24 +316,41 @@ pub fn load(path: &Path) -> Result<Conf, String> {
         return Err("compare = false needs an entry that is broken on purpose (broken = true), or nobody knows whether the laws catch anything".into());
     }
 
-    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, compare, laws: vec![], knobs: vec![], build: None, source: vec![], base, entries: vec![], cases: vec![] };
+    let mut out = Conf { rounds: number(&top[0], "rounds", 11.0)? as usize, min_gain: number(&top[0], "min_gain", 1.03)?, smallest: false, compare, laws: vec![], knobs: vec![], build: None, source: vec![], base, entries: vec![], cases: vec![] };
     for (table, name) in entries.iter().zip(entry_names) {
         let cmd = list(get(table, "cmd").unwrap_or(&Value::Yes(false)), &format!("cmd of {name}"))?;
-        out.entries.push(Entry { broken: yes(table, "broken", false)?, name, cmd });
+        let pack = get(table, "pack").map(|pack| list(pack, &format!("pack of {name}"))).transpose()?;
+        let weigh = get(table, "weigh").map(|weigh| list(weigh, &format!("weigh of {name}"))).transpose()?.unwrap_or_default();
+        let says = |parts: &[String], mark: &str| parts.iter().any(|part| part.contains(mark));
+        match &pack {
+            Some(pack) if !says(pack, "{in}") || !says(pack, "{packed}") => return Err(format!("pack of {name} needs {{in}} and {{packed}}")),
+            Some(_) if !says(&cmd, "{packed}") => return Err(format!("{name} has pack, so its cmd has to read {{packed}}")),
+            // 元の入力が見えたら、写すだけで正解になってしまう
+            Some(_) if says(&cmd, "{in}") => return Err(format!("{name} has pack, so its cmd must not see {{in}}: it has to rebuild the answer from {{packed}} alone")),
+            None if says(&cmd, "{packed}") => return Err(format!("cmd of {name} reads {{packed}}, but there is no pack to make it")),
+            _ => {}
+        }
+        out.entries.push(Entry { broken: yes(table, "broken", false)?, name, cmd, pack, weigh, weight: None });
     }
+    out.smallest = match text(&top[0], "goal")?.as_deref() {
+        None | Some("speed") => false,
+        Some("size") if !out.entries.iter().any(|e| !e.broken && (e.pack.is_some() || !e.weigh.is_empty())) => return Err("goal = \"size\" needs an entry with pack or weigh, or there is nothing to weigh".into()),
+        Some("size") => true,
+        Some(other) => return Err(format!("goal is \"speed\" or \"size\", not \"{other}\"")),
+    };
     out.build = get(&top[0], "build").map(|build| list(build, "build")).transpose()?;
     out.source = get(&top[0], "source").map(|source| list(source, "source")).transpose()?.unwrap_or_default();
     for (table, name) in knobs.iter().zip(names("knob", knobs)?) {
         let values = list(get(table, "values").unwrap_or(&Value::Yes(false)), &format!("values of {name}"))?;
-        if ["in", "out", "ref", "cache", "threads", "dir"].contains(&&*name) {
+        if ["in", "out", "packed", "ref", "cache", "threads", "dir"].contains(&&*name) {
             return Err(format!("a knob cannot be called {name}, because {{{name}}} already means something else"));
         }
         if values.len() < 2 || values.iter().enumerate().any(|(i, value)| values[..i].contains(value)) {
             return Err(format!("values of {name} needs two or more different strings"));
         }
         let mark = format!("{{{name}}}");
-        if !out.build.iter().chain(out.entries.iter().map(|e| &e.cmd)).flatten().any(|part| part.contains(&mark)) {
-            return Err(format!("{mark} is in no cmd and not in build, so the knob changes nothing"));
+        if !out.build.iter().chain(out.entries.iter().flat_map(|e| [Some(&e.cmd), e.pack.as_ref(), Some(&e.weigh)].into_iter().flatten())).flatten().any(|part| part.contains(&mark)) {
+            return Err(format!("{mark} is in no cmd, pack or weigh, and not in build, so the knob changes nothing"));
         }
         out.knobs.push(Knob { name, values });
     }

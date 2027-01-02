@@ -172,6 +172,26 @@ fn next() {
     assert!(code == 2 && out.contains("needs source"), "{out}");
 }
 
+/// goal = "size" では、遅くなっても、いちばん小さいものを残す。大きさが同じなら速いほう
+#[test]
+fn sweep_for_size() {
+    let _turn = alone();
+    let at = folder("sweep-size");
+    let entrant = Path::new(env!("CARGO_BIN_EXE_ultra")).with_file_name("examples").join(format!("entrant{}", std::env::consts::EXE_SUFFIX));
+    for (name, long) in [("app-big", 5000), ("app-mid", 3000), ("app-wrong", 10)] {
+        fs::write(at.join(name), vec![0; long]).unwrap();
+    }
+    fs::write(at.join("a.bin"), vec![7; 4096]).unwrap();
+    let text = "rounds = 5\ngoal = 'size'\n[[entry]]\nname = 'it'\ncmd = ['ENTRANT', '{kind}', '{in}', '{out}']\nweigh = ['app-{size}']\n[[entry]]\nname = 'bad'\ncmd = ['ENTRANT', 'broken', '{in}', '{out}']\nbroken = true\n\
+                [[case]]\nname = 'a'\nin = 'a.bin'\n[[knob]]\nname = 'size'\nvalues = ['big', 'mid']\n[[knob]]\nname = 'kind'\nvalues = ['half', 'right', 'broken']\n";
+    fs::write(at.join("race.toml"), text.replace("ENTRANT", &entrant.display().to_string())).unwrap();
+    let (code, out) = ultra(&at, &["sweep", "race.toml"]);
+    assert!(code == 0 && out.contains("-> size=mid, 40.0% smaller, ") && out.contains("kind=broken: disqualified") && out.contains("-> kind=right, same size, "), "{out}");
+    assert!(out.contains("Use size=mid kind=right (40.0% smaller, ") && out.contains("x the speed)"), "{out}");
+    let (code, out) = ultra(&at, &["next", "race.toml"]);
+    assert!(code == 2 && out.contains("only hands out changes for speed"), "{out}");
+}
+
 /// 行を 2 倍にすると 4 倍かかるプログラムは、組を比べていると分かる
 #[test]
 fn growth_is_measured() {

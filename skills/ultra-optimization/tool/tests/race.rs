@@ -244,3 +244,66 @@ fn mistakes_in_the_laws() {
     lawful(&at, &["right", "!broken"], &[("silent", "max = 1")], &[100], &[]).says(2, &["law silent: has a max, so its last line of output must be a number"]);
     lawful(&at, &["right", "!broken"], &[("total", "max = 'a'")], &[100], &[]).says(2, &["max must be a number"]);
 }
+
+/// 詰めて戻す候補。`(名前, 詰める側の種類, 戻す側の種類, 足すもの)`。1 つ目は写すだけの参照実装
+fn packers(at: &Path, goal: &str, first: &str, all: &[(&str, &str, &str, &str)], more: &[&str]) -> Seen {
+    let entrant = Path::new(env!("CARGO_BIN_EXE_ultra")).with_file_name("examples").join(format!("entrant{}", std::env::consts::EXE_SUFFIX));
+    let entrant = entrant.display();
+    let mut conf = format!("rounds = 4\n{goal}\n[[entry]]\nname = 'copy'\ncmd = ['{entrant}', '{first}', '{{in}}', '{{out}}']\n");
+    for (name, pack, unpack, more) in all {
+        conf += &format!("[[entry]]\nname = '{name}'\npack = ['{entrant}', '{pack}', '{{in}}', '{{packed}}']\ncmd = ['{entrant}', '{unpack}', '{{packed}}', '{{out}}']\n{more}\n");
+    }
+    fs::write(at.join("runs.bin"), (0..4096).map(|i| (i / 64) as u8).collect::<Vec<_>>()).unwrap();
+    conf += "[[case]]\nname = 'empty'\nin = '0.bin'\ntime = false\n[[case]]\nname = 'mixed'\nin = '4096.bin'\ntime = false\n[[case]]\nname = 'runs'\nin = 'runs.bin'\n";
+    fs::write(at.join("race.toml"), conf).unwrap();
+    ultra(at, &[&["race", "race.toml"], more].concat())
+}
+const BROKEN: (&str, &str, &str, &str) = ("broken", "pack-broken", "unpack", "broken = true");
+
+/// 戻せた候補だけを量り、詰める時間と戻す時間を分けて出す
+#[test]
+fn sizes_are_weighed() {
+    let at = folder("pack");
+    let seen = packers(&at, "goal = 'size'", "copy", &[("small", "pack-slow", "unpack", ""), ("plain", "pack-plain", "unpack", ""), BROKEN], &["--log", "log.jsonl"]);
+    seen.says(0, &["small: correct", "broken: caught, as it should be (mixed: wrong answer)", "Size (bytes, against copy)", "4,096  (baseline)", "128  96.9% smaller", "8,192  100.0% larger", "small (pack)", "small (unpack)", "Smallest: small (128 bytes)"]);
+    let log = fs::read_to_string(at.join("log.jsonl")).unwrap();
+    assert!(log.contains("{\"case\": \"runs\", \"entry\": \"small\", \"bytes\": 128}") && log.ends_with("]}\n"), "{log}");
+    // 相手も詰めるなら、詰める時間も比べる
+    let seen = packers(&at, "", "copy", &[("quick", "pack", "unpack", ""), ("small", "pack-slow", "unpack", ""), BROKEN], &["--against", "quick", "--only", "small"]);
+    seen.says(0, &["128  same size", "quick (pack)", "x slower"]);
+    assert!(!seen.out.contains("Smallest"), "{}", seen.out);
+}
+
+/// 隣のファイルに隠す、詰めたファイルを作らない、元の入力を見る、の 3 つは通さない
+#[test]
+fn packing_tricks() {
+    let at = folder("pack-tricks");
+    let all = [("hides", "pack-hides", "unpack-hides", ""), ("nothing", "pack-nothing", "unpack", ""), ("fine", "pack", "unpack", ""), BROKEN];
+    packers(&at, "", "copy", &all, &["--check"]).says(1, &["hides: disqualified, 2 failures, e.g. mixed: wrong answer", "nothing: disqualified, 3 failures, e.g. empty: no answer  ended with 0 but did not write {packed}", "fine: correct", "128  96.9% smaller"]);
+    // 詰める側が、参照実装と同じ終了コードで断るのは正しい
+    packers(&at, "", "copy-exits", &[("exits", "pack-exits", "unpack", ""), BROKEN], &["--check"]).says(0, &["exits: correct"]);
+    for (from, to, why) in [
+        ("'unpack', '{packed}'", "'unpack', '{in}', '{packed}'", "must not see {in}"),
+        ("'unpack', '{packed}'", "'unpack'", "has to read {packed}"),
+        ("'{in}', '{packed}'", "'{packed}'", "needs {in} and {packed}"),
+        ("goal = 'size'", "goal = 'weight'", "goal is \"speed\" or \"size\""),
+    ] {
+        packers(&at, "goal = 'size'", "copy", &[("fine", "pack", "unpack", "weigh = ['none']")], &["--check"]).says(2, &["cannot weigh none"]);
+        let text = fs::read_to_string(at.join("race.toml")).unwrap();
+        fs::write(at.join("race.toml"), text.replace(from, to)).unwrap();
+        ultra(&at, &["race", "race.toml", "--check"]).says(2, &[why]);
+    }
+    fs::write(at.join("race.toml"), "goal = 'size'\n[[entry]]\nname = 'a'\ncmd = ['a']\n[[case]]\nname = 'a'\n").unwrap();
+    ultra(&at, &["race", "race.toml", "--check"]).says(2, &["nothing to weigh"]);
+}
+
+/// 戻すプログラムも足すと、詰めたものが小さくても負けることがある
+#[test]
+fn what_comes_along_counts() {
+    let at = folder("pack-program");
+    fs::create_dir_all(at.join("app/deep")).unwrap();
+    fs::write(at.join("app/a"), [0; 1000]).unwrap();
+    fs::write(at.join("app/deep/b"), [0; 9000]).unwrap();
+    let all = [("heavy", "pack", "unpack", "weigh = ['app']"), ("plain", "pack-plain", "unpack", "weigh = ['app/a']"), BROKEN];
+    packers(&at, "goal = 'size'", "copy", &all, &[]).says(0, &["10,128  147.3% larger  = 128 packed + 10,000 beside it", "9,192  124.4% larger  = 8,192 packed + 1,000 beside it", "Smallest: copy (4,096 bytes)"]);
+}

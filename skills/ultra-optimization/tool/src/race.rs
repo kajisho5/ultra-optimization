@@ -1,10 +1,10 @@
-//! 同じ仕事をする実行ファイルを競わせ、正しさ → 速さ → メモリの順に判定する
+//! 同じ仕事をする実行ファイルを競わせ、正しさ → 速さ（頼まれれば大きさ） → メモリの順に判定する
 
 use crate::card;
 use crate::conf::{self, Case, Conf, Entry};
 use crate::next;
 use crate::judge::{judge, median};
-use crate::run::{Answer, Outcome, Scratch, Way, answered, digest, memory, obeys, run};
+use crate::run::{Answer, Outcome, Scratch, Way, answered, digest, memory, obeys, run, weigh};
 use crate::{flag, many as count, misuse, no_more_options, number, option, quiet, say};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -49,6 +49,17 @@ race.toml:
   in = "cases/empty.bin"
   time = false           # for answers only, not for timing (default true)
   want = "cases/empty.want"   # optional: the right answer, from somewhere other than the reference
+
+For things that should get smaller, let the judge weigh them:
+  goal = "size"          # at the top: the smallest correct one is best, not the fastest (default "speed")
+  [[entry]]
+  name = "mine"
+  pack = ["./mine", "pack", "{in}", "{packed}"]     # makes the packed file, which is weighed
+  cmd = ["./mine", "unpack", "{packed}", "{out}"]   # has to rebuild the answer from it, and never sees {in}
+  weigh = ["./mine"]     # optional: files and folders that count too, such as the unpacker, an app or a build
+With pack, packing and unpacking are timed separately. Only {packed} is kept between the two: what pack puts beside it is
+gone. Data hidden elsewhere on the disk is not found, so read a result that looks too good. An entry without pack counts with the size of its input, so a plain copy is a good reference. Without pack, weigh alone
+compares programs. Only the cases that are timed are weighed.
 
 When more than one answer is right (images, approximations), say what every answer has to obey:
   compare = false        # at the top: do not compare bytes with the reference, go by the laws alone
@@ -105,6 +116,8 @@ struct Checked {
     marks: Vec<Vec<Vec<Option<f64>>>>,
     /// 性質ごとに、わざと壊した実装を見つけたか
     caught: Vec<bool>,
+    /// 候補ごと、ケースごとの、詰めた大きさ。詰めない候補では、入力の大きさ
+    bytes: Vec<Vec<u64>>,
     /// 参照実装が答えを出さず、正解の分からないケースがあったか
     unknown: bool,
 }
@@ -211,15 +224,23 @@ impl Judge {
         let mut marks = vec![vec![vec![]; entries.len()]; self.conf.laws.len()];
         let mut caught = vec![false; self.conf.laws.len()];
         let mut unknown = false;
+        let mut bytes = vec![vec![]; entries.len()];
         for case in &self.conf.cases {
             let input = case.input.as_deref();
-            let mut keep = |i: usize, seconds: f64| {
+            let plain = input.and_then(|input| fs::metadata(input).ok()).map_or(0, |about| about.len());
+            bytes.iter_mut().for_each(|row| row.push(plain));
+            let mut keep = |i: usize, got: &Outcome| {
                 if !case.time {
+                    // 速さの表の 1 行目（戻す側か、全体）と比べるので、詰める側は引く
+                    let seconds = got.seconds - got.pack.map_or(0.0, |pack| pack.seconds);
                     fixed[i] = Some(fixed[i].map_or(seconds, |old: f64| old.min(seconds)));
+                }
+                if let Some(pack) = got.pack {
+                    *bytes[i].last_mut().expect("ケースごとに足してある") = pack.bytes;
                 }
             };
             let twin = self.run(&entries[0], input, self.timeout, self.way(false));
-            keep(0, twin.seconds);
+            keep(0, &twin);
             wants.push(twin.answer);
             mine[0].push(twin.answer);
             marks.iter_mut().flatten().for_each(|row| row.push(None));
@@ -246,7 +267,7 @@ impl Judge {
                 // まず 1 スレッドで合うかを見る
                 let way = if entry.spreads() { Way { warm: false, threads: 1 } } else { self.way(false) };
                 let got = self.run(entry, input, self.timeout, way);
-                keep(i, got.seconds);
+                keep(i, &got);
                 mine[i].push(got.answer);
                 let same = if self.conf.compare { got.answer == twin.answer } else { got.answer.code() == twin.answer.code() };
                 // 参照実装とまったく同じ答えなら、性質も同じ
@@ -288,7 +309,7 @@ impl Judge {
                 wrong[i].push("no case changes the reference's answer when its input changes, so a stale result would go unnoticed".into());
             }
         }
-        Checked { wrong, fixed, wants, mine, marks, caught, unknown }
+        Checked { wrong, fixed, wants, mine, marks, caught, bytes, unknown }
     }
 }
 
@@ -422,7 +443,7 @@ pub fn main(mut args: Vec<String>) -> u8 {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let all = Judge { conf, scratch: Scratch::new(), timeout, repeat, cores };
     let turn = quiet::wait(false);
-    let Checked { wrong, fixed, wants, mine, marks, caught, unknown } = all.check();
+    let Checked { wrong, fixed, wants, mine, marks, caught, bytes, unknown } = all.check();
     drop(turn);
     let entries = &all.conf.entries;
     let mut failed = false;
@@ -441,6 +462,10 @@ pub fn main(mut args: Vec<String>) -> u8 {
         say!("  note: no entry is broken on purpose (broken = true), so nobody knows how strict this judge is");
     }
     laws(&all.conf, &marks, &caught);
+    let scale = Scale::new(&all.conf, &bytes);
+    let light = |i: &usize| !entries[*i].broken && races(&entries[*i].name) && wrong[*i].is_empty();
+    let rival = entries.iter().position(|e| e.name == against).filter(light);
+    let weights = scale.as_ref().zip(rival).map_or(vec![], |(scale, rival)| scale.show(&all.conf, rival, &(0..entries.len()).filter(light).collect::<Vec<_>>()));
     if card && wrong[0].is_empty() {
         red_card(&all, &wrong, &wants, rounds);
     }
@@ -451,19 +476,25 @@ pub fn main(mut args: Vec<String>) -> u8 {
         };
         let cpu = cpu();
         let turn = quiet::wait(true);
-        let (results, changed, _) = race(&all, &racers, rival, rounds, fixed[rival], &mine, &cpu);
+        let (results, changed, _) = race(&all, &racers, rival, rounds, fixed[rival], &mine, &bytes);
         drop(turn);
         for (&i, why) in racers.iter().filter_map(|i| Some((i, changed.get(i)?))) {
             failed = true;
             say!("  {}: disqualified, {why}", entries[i].name);
+        }
+        if let Some(scale) = scale.filter(|_| all.conf.smallest)
+            && let Some(&best) = racers.iter().filter(|i| !changed.contains_key(i)).min_by_key(|&&i| scale.total(i))
+        {
+            say!("\nSmallest: {} ({} bytes)", entries[best].name, thousands(scale.total(best)));
         }
         if let Some(log) = log {
             let bad = |i: &usize| !wrong[*i].is_empty() || changed.contains_key(i);
             let out: Vec<_> = (0..entries.len()).filter(bad).map(|i| quoted(&entries[i].name)).collect();
             let commit = output("git", &["rev-parse", "--short", "HEAD"], &all.conf.base).map_or("null".into(), |c| quoted(&c));
             let line = format!(
-                "{{\"at\": {}, \"commit\": {commit}, \"cpu\": {}, \"threads\": {cores}, \"against\": {}, \"rounds\": {rounds}, \"disqualified\": [{}], \"results\": [{}]}}\n",
-                quoted(&now()), quoted(&cpu), quoted(&against), out.join(", "), results.join(", ")
+                "{{\"at\": {}, \"commit\": {commit}, \"cpu\": {}, \"threads\": {cores}, \"against\": {}, \"rounds\": {rounds}, \"disqualified\": [{}], \"results\": [{}]{}}}\n",
+                quoted(&now()), quoted(&cpu), quoted(&against), out.join(", "), results.join(", "),
+                if weights.is_empty() { String::new() } else { format!(", \"sizes\": [{}]", weights.join(", ")) }
             );
             let written = OpenOptions::new().create(true).append(true).open(&log).and_then(|mut f| f.write_all(line.as_bytes()));
             written.unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", log.display())));
@@ -482,8 +513,19 @@ pub struct Verdict {
     pub wrong: Option<String>,
     /// 今の 1 位の何倍速いか（ケースごとの比の幾何平均）
     pub gain: f64,
-    /// faster、slower、no difference、mixed（速いケースも遅いケースもある）、wrong
+    /// 今の 1 位の何分の 1 の大きさか。速さで決めるときは 1
+    pub smaller: f64,
+    /// faster、slower、no difference、mixed（速いケースも遅いケースもある）、wrong。大きさで決めるときは smaller、larger も
     pub word: &'static str,
+}
+impl Verdict {
+    pub fn wins(&self) -> bool {
+        ["faster", "smaller"].contains(&self.word)
+    }
+    /// 勝ち方を 1 行で
+    pub fn how(&self, smallest: bool) -> String {
+        if smallest { format!("{}, {:.2}x the speed", change(self.smaller), self.gain) } else { format!("{:.2}x", self.gain) }
+    }
 }
 
 /// `against` と `others` だけを競わせる。答え合わせも、わざと壊した実装の確認も、`ultra race` と同じように行う
@@ -493,7 +535,7 @@ pub fn duel(mut conf: Conf, against: &str, others: &[String], rounds: usize) -> 
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let all = Judge { conf, scratch: Scratch::new(), timeout: None, repeat: None, cores };
     let turn = quiet::wait(false);
-    let Checked { wrong, fixed, mine, .. } = all.check();
+    let Checked { wrong, fixed, mine, bytes, .. } = all.check();
     drop(turn);
     let entries = &all.conf.entries;
     let at = |name: &str| entries.iter().position(|e| e.name == name).unwrap_or_else(|| wrong_setting(&format!("no such entry: {name}")));
@@ -507,11 +549,12 @@ pub fn duel(mut conf: Conf, against: &str, others: &[String], rounds: usize) -> 
     let racers: Vec<usize> = (0..entries.len()).filter(|&i| wrong[i].is_empty() && (i == rival || others.contains(&entries[i].name))).collect();
     let (changed, marks) = if racers.len() > 1 {
         let _turn = quiet::wait(true);
-        let (_, changed, marks) = race(&all, &racers, rival, rounds, fixed[rival], &mine, &cpu());
+        let (_, changed, marks) = race(&all, &racers, rival, rounds, fixed[rival], &mine, &bytes);
         (changed, marks)
     } else {
         (Changed::new(), vec![])
     };
+    let scale = Scale::new(&all.conf, &bytes).filter(|_| all.conf.smallest);
     let verdict = |name: &String| {
         let i = at(name);
         let bad = wrong[i].first().or_else(|| changed.get(&i)).cloned();
@@ -525,7 +568,15 @@ pub fn duel(mut conf: Conf, against: &str, others: &[String], rounds: usize) -> 
             (_, _, true) => "slower",
             _ => "no difference",
         };
-        Verdict { name: name.clone(), wrong: bad, gain, word }
+        let smaller = scale.as_ref().map_or(1.0, |scale| scale.smaller(i, rival));
+        // 大きさが同じなら、速さで決める
+        let word = match smaller {
+            _ if word == "wrong" => word,
+            s if s > 1.0 => "smaller",
+            s if s < 1.0 => "larger",
+            _ => word,
+        };
+        Verdict { name: name.clone(), wrong: bad, gain, smaller, word }
     };
     others.iter().map(verdict).collect()
 }
@@ -558,6 +609,80 @@ pub fn probe(conf: Conf) -> Probe {
         (short.answer.code() == long.answer.code()).then_some(long.seconds / short.seconds)
     };
     Probe { seconds: long.seconds, cpu: long.cpu, growth: half() }
+}
+
+/// 候補ごとの重さ。詰めたものと、一緒に配るもの（戻すプログラムなど）を足す
+struct Scale {
+    packs: bool,
+    /// 候補ごと、量るケースごとの大きさ
+    packed: Vec<Vec<u64>>,
+    program: Vec<u64>,
+}
+impl Scale {
+    /// 量るものがなければ None
+    fn new(conf: &Conf, bytes: &[Vec<u64>]) -> Option<Self> {
+        let fair = || conf.entries.iter().filter(|e| !e.broken);
+        let packs = fair().any(|e| e.pack.is_some());
+        if !packs && fair().all(|e| e.weigh.is_empty()) {
+            return None;
+        }
+        let timed = |row: &Vec<u64>| conf.cases.iter().zip(row).filter(|(case, _)| case.time && packs).map(|(_, &long)| long).collect();
+        let program = conf.entries.iter().map(|e| e.weight.unwrap_or_else(|| weigh(&conf.base, &e.weigh).unwrap_or_else(|why| wrong_setting(&format!("{}: {why}", e.name))))).collect();
+        Some(Scale { packs, packed: bytes.iter().map(timed).collect(), program })
+    }
+    fn total(&self, i: usize) -> u64 {
+        self.packed[i].iter().sum::<u64>() + self.program[i]
+    }
+    fn smaller(&self, i: usize, rival: usize) -> f64 {
+        ratio(self.total(rival), self.total(i))
+    }
+    /// 表に出し、記録用の JSON を返す
+    fn show(&self, conf: &Conf, rival: usize, all: &[usize]) -> Vec<String> {
+        let mut rows = vec![];
+        say!("\nSize (bytes, against {})", conf.entries[rival].name);
+        let cases: Vec<&str> = conf.cases.iter().filter(|case| case.time && self.packs).map(|case| &*case.name).collect();
+        let mut table = |name: &str, of: &dyn Fn(usize) -> u64, whole: bool| {
+            say!("  {name}");
+            for &i in all {
+                let verdict = if i == rival { "(baseline)".into() } else { change(ratio(of(rival), of(i))) };
+                let parts = if whole && self.packs && self.program[i] > 0 { format!("  = {} packed + {} beside it", thousands(of(i) - self.program[i]), thousands(self.program[i])) } else { String::new() };
+                say!("    {:<16} {:>15}  {verdict}{parts}", conf.entries[i].name, thousands(of(i)));
+                rows.push(format!("{{\"case\": {}, \"entry\": {}, \"bytes\": {}}}", if whole { "null".into() } else { quoted(name) }, quoted(&conf.entries[i].name), of(i)));
+            }
+        };
+        for (n, name) in cases.iter().enumerate() {
+            table(name, &|i| self.packed[i][n], false);
+        }
+        let beside = all.iter().any(|&i| self.program[i] > 0);
+        if cases.len() != 1 || beside {
+            table(if self.packs { "all together" } else { "what weigh names" }, &|i| self.total(i), true);
+        }
+        if let Some(&i) = all.iter().find(|&&i| beside && conf.entries[i].weigh.is_empty() && (!self.packs || conf.entries[i].pack.is_some())) {
+            say!("    note: {} has no weigh, so nothing beside it was counted", conf.entries[i].name);
+        }
+        rows
+    }
+}
+/// 相手の大きさ ÷ 自分の大きさ。1 より大きければ、自分のほうが小さい
+fn ratio(theirs: u64, mine: u64) -> f64 {
+    if theirs == mine { 1.0 } else { theirs.max(1) as f64 / mine.max(1) as f64 }
+}
+/// 大きさの比を、言葉にする
+fn change(ratio: f64) -> String {
+    // 差があるのに 0.0% と出さない
+    let percent = |part: f64| if part < 0.05 { "less than 0.1%".into() } else { format!("{part:.1}%") };
+    match ratio {
+        r if r > 1.0 => format!("{} smaller", percent((1.0 - 1.0 / r) * 100.0)),
+        r if r < 1.0 => format!("{} larger", percent((1.0 / r - 1.0) * 100.0)),
+        _ => "same size".into(),
+    }
+}
+/// 3 桁ごとに区切る
+fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let head = digits.len() % 3;
+    let parts: Vec<&str> = [&digits[..head]].into_iter().filter(|part| !part.is_empty()).chain((head..digits.len()).step_by(3).map(|at| &digits[at..at + 3])).collect();
+    parts.join(",")
 }
 
 /// 性質ごとに、候補とケースの数字を並べる。何も見つけていない性質は、そう知らせる
@@ -632,9 +757,9 @@ type Changed = HashMap<usize, String>;
 type Mark = (usize, f64, &'static str);
 
 /// 交互に走らせて、表に出す。記録用の 1 行ずつの JSON と、計測中に答えが変わった候補を返す
-fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Option<f64>, mine: &[Vec<Answer>], cpu: &str) -> (Vec<String>, Changed, Vec<Mark>) {
+fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Option<f64>, mine: &[Vec<Answer>], bytes: &[Vec<u64>]) -> (Vec<String>, Changed, Vec<Mark>) {
     let entries = &all.conf.entries;
-    say!("\nSpeed (median of {rounds} rounds, against {}, {cpu}, {} threads)", entries[rival].name, all.cores);
+    say!("\nSpeed (median of {rounds} rounds, against {}, {}, {} threads)", entries[rival].name, cpu(), all.cores);
     let floor = memory::floor() * 1.05;
     let (mut rows, mut changed, mut marks) = (vec![], Changed::new(), vec![]);
     // キャッシュを使う候補は初回と 2 回目を、スレッドの数を変えられる候補は全コアと 1 スレッドを、分けて測る
@@ -646,14 +771,18 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
             ways.into_iter().filter(|(is, _)| *is).map(move |(_, way)| (i, way))
         })
         .collect();
-    let label = |i: usize, way: Way| {
-        let notes = [(entries[i].spreads(), count(way.threads, "thread")), (way.warm, "2nd run".into())];
+    let label = |i: usize, way: Way, part: &str| {
+        let notes = [(!part.is_empty(), part.into()), (entries[i].spreads(), count(way.threads, "thread")), (way.warm, "2nd run".into())];
         let notes: Vec<String> = notes.into_iter().filter(|(is, _)| *is).map(|(_, note)| note).collect();
         if notes.is_empty() { entries[i].name.clone() } else { format!("{} ({})", entries[i].name, notes.join(", ")) }
     };
     for (at, case) in all.conf.cases.iter().enumerate().filter(|(_, case)| case.time) {
         let mut times: HashMap<(usize, Way), Vec<f64>> = HashMap::new();
         let mut peaks: HashMap<(usize, Way), f64> = HashMap::new();
+        // 詰める候補では、times は合計、packs は詰める側だけ
+        let mut packs: HashMap<(usize, Way), Vec<f64>> = HashMap::new();
+        let mut pack_peaks: HashMap<(usize, Way), f64> = HashMap::new();
+        let mut uneven: Vec<usize> = vec![];
         for &i in racers {
             all.run(&entries[i], case.input.as_deref(), None, main); // 1 回目は捨てる（ファイルの読み込みなどで遅い）
         }
@@ -662,36 +791,59 @@ fn race(all: &Judge, racers: &[usize], rival: usize, rounds: usize, fixed: Optio
             for lane in order.into_iter().flat_map(|i| lanes.iter().filter(move |lane| lane.0 == i)) {
                 let got = all.run(&entries[lane.0], case.input.as_deref(), None, lane.1);
                 if got.answer != mine[lane.0][at] {
-                    let place = || format!("{}: the answer of {} changed in timing round {}{}", case.name, label(lane.0, lane.1), round + 1, tail(&got));
+                    let place = || format!("{}: the answer of {} changed in timing round {}{}", case.name, label(lane.0, lane.1, ""), round + 1, tail(&got));
                     changed.entry(lane.0).or_insert_with(place);
                 }
                 times.entry(*lane).or_default().push(got.seconds);
-                let peak = peaks.entry(*lane).or_default();
-                *peak = peak.max(got.memory.unwrap_or(0.0));
+                let highest = |peaks: &mut HashMap<(usize, Way), f64>, memory: Option<f64>| {
+                    let peak = peaks.entry(*lane).or_default();
+                    *peak = peak.max(memory.unwrap_or(0.0));
+                };
+                highest(&mut peaks, got.memory);
+                if let Some(pack) = got.pack {
+                    highest(&mut pack_peaks, pack.memory);
+                    packs.entry(*lane).or_default().push(pack.seconds);
+                    if pack.bytes != bytes[lane.0][at] && !uneven.contains(&lane.0) {
+                        uneven.push(lane.0);
+                    }
+                }
             }
         }
         say!("  {}", case.name);
+        // 詰める候補では、詰める時間と戻す時間を、相手の同じ所と比べる。相手が詰めないなら、戻す時間だけを相手の全体と比べる
+        let rest = |lane: &(usize, Way)| -> Vec<f64> { times[lane].iter().enumerate().map(|(n, all)| all - packs.get(lane).map_or(0.0, |packs| packs[n])).collect() };
+        let compare = |theirs: &[f64], mine: &[f64]| judge(&mut theirs.iter().zip(mine).map(|(theirs, mine)| theirs / mine).collect::<Vec<_>>(), all.conf.min_gain);
         for lane in &lanes {
-            let (mine, theirs, peak) = (&times[lane], &times[&(rival, main)], peaks[lane]);
-            let name = label(lane.0, lane.1);
-            let mut ratios: Vec<f64> = theirs.iter().zip(mine).map(|(theirs, mine)| theirs / mine).collect();
-            let (gain, verdict) = judge(&mut ratios, all.conf.min_gain);
             if lane.1 == main {
+                let (gain, verdict) = compare(&times[&(rival, main)], &times[lane]);
                 marks.push((lane.0, gain, verdict));
             }
-            let verdict = if *lane == (rival, main) { "(baseline)".into() } else { format!("{gain:5.2}x {verdict}") };
-            let small = peak > 0.0 && peak <= floor;
-            let size = if peak == 0.0 { "memory n/a".into() } else { format!("{}{:4.0} MB", if small { '≤' } else { ' ' }, peak.max(floor)) };
-            let (least, most) = mine.iter().fold((f64::MAX, 0.0_f64), |(a, b), &t| (a.min(t), b.max(t)));
-            let middle = median(mine) * 1000.0;
-            say!("    {name:<16} {middle:9.1} ms  ({:.1}-{:.1})  {size}  {verdict}", least * 1000.0, most * 1000.0);
-            let mb = if peak == 0.0 || small { "null".into() } else { rounded(peak, 1).to_string() };
-            rows.push(format!(
-                "{{\"case\": {}, \"entry\": {}, \"ms\": {}, \"mb\": {mb}, \"gain\": {}, \"verdict\": {}}}",
-                quoted(&case.name), quoted(&name), rounded(middle, 2), rounded(gain, 3), quoted(verdict.trim())
-            ));
+            let parts = match packs.get(lane) {
+                Some(mine) => vec![("pack", mine.clone(), packs.get(&(rival, main)).cloned(), pack_peaks[lane]), ("unpack", rest(lane), Some(rest(&(rival, main))), peaks[lane])],
+                None => vec![("", times[lane].clone(), Some(rest(&(rival, main))), peaks[lane])],
+            };
+            for (part, mine, theirs, peak) in parts {
+                let name = label(lane.0, lane.1, part);
+                let judged = theirs.map(|theirs| compare(&theirs, &mine));
+                let verdict = match judged {
+                    _ if *lane == (rival, main) => "(baseline)".into(),
+                    Some((gain, verdict)) => format!("{gain:5.2}x {verdict}"),
+                    None => String::new(),
+                };
+                let small = peak > 0.0 && peak <= floor;
+                let size = if peak == 0.0 { "memory n/a".into() } else { format!("{}{:4.0} MB", if small { '≤' } else { ' ' }, peak.max(floor)) };
+                let (least, most) = mine.iter().fold((f64::MAX, 0.0_f64), |(a, b), &t| (a.min(t), b.max(t)));
+                let middle = median(&mine) * 1000.0;
+                say!("{}", format!("    {name:<16} {middle:9.1} ms  ({:.1}-{:.1})  {size}  {verdict}", least * 1000.0, most * 1000.0).trim_end());
+                let mb = if peak == 0.0 || small { "null".into() } else { rounded(peak, 1).to_string() };
+                rows.push(format!(
+                    "{{\"case\": {}, \"entry\": {}, \"ms\": {}, \"mb\": {mb}, \"gain\": {}, \"verdict\": {}}}",
+                    quoted(&case.name), quoted(&name), rounded(middle, 2), judged.map_or("null".into(), |(gain, _)| rounded(gain, 3).to_string()), quoted(verdict.trim())
+                ));
+            }
         }
-        let share = fixed.unwrap_or(0.0) / median(&times[&(rival, main)]);
+        uneven.iter().for_each(|&i| say!("    note: the packed size of {} changes from run to run, or with the number of threads. The table of sizes shows the first run", entries[i].name));
+        let share = fixed.unwrap_or(0.0) / median(&rest(&(rival, main)));
         if share > 0.2 {
             say!("    note: about {:.0}% is fixed cost such as startup, which hides differences. Use a larger input", share.min(1.0) * 100.0);
         }

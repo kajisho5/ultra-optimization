@@ -20,7 +20,7 @@ use std::process::ExitCode;
 
 const HELP: &str = "\
 Usage:
-  ultra race race.toml     race candidates: right first, then fast, then lean. Format: ultra race --help
+  ultra race race.toml     race candidates: right first, then fast (or small), then lean. Format: ultra race --help
   ultra sweep race.toml    try every build and run setting by itself, and keep what wins. Help: ultra sweep --help
   ultra next race.toml     hand out the next change to try, likely ones first. Help: ultra next --help
   ultra ci ci.toml         run checks, skipping those that passed and have not changed. Format: ultra ci --help
