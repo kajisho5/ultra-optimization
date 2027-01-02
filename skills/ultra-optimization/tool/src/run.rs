@@ -32,9 +32,20 @@ impl Answer {
     }
 }
 
+/// 詰める側だけの結果
+#[derive(Clone, Copy)]
+pub struct Packed {
+    pub seconds: f64,
+    pub memory: Option<f64>,
+    /// 詰めたファイルの大きさ
+    pub bytes: u64,
+}
+
 pub struct Outcome {
     pub answer: Answer,
+    /// かかった時間。詰める候補では、詰めて戻すまでの合計
     pub seconds: f64,
+    pub pack: Option<Packed>,
     /// MB。測れない OS では None
     pub memory: Option<f64>,
     /// 使った CPU 時間（秒）。測れない OS では None
@@ -97,31 +108,65 @@ pub fn run(entry: &Entry, input: Option<&Path>, base: &Path, scratch: &Scratch, 
     let text = |path: &Path| path.to_string_lossy().into_owned();
     let input = input.map_or(String::new(), text);
     let (out_text, cache, threads) = (text(&out), text(&cache), way.threads.to_string());
-    let fill = |part: &String| part.replace("{in}", &input).replace("{out}", &out_text).replace("{cache}", &cache).replace("{threads}", &threads);
-    let cmd: Vec<String> = entry.cmd.iter().map(fill).collect();
     let file = |path: &Path| File::create(path).unwrap_or_else(|e| misuse(&format!("cannot write {} ({e})", path.display())));
-    let mut command = Command::new(program(base, &cmd[0]));
-    command.args(&cmd[1..]).current_dir(base).env(HELD, "1").stdin(Stdio::null()).stdout(file(&stdout)).stderr(file(&stderr));
-
-    let start = Instant::now();
-    let child = command.spawn().unwrap_or_else(|e| misuse(&format!("bad settings: cannot start {} ({e})", entry.name)));
-    let end = match timeout {
-        Some(limit) => within(child, limit),
-        None => Some(memory::wait(child)),
+    // コマンドを 1 つ走らせる。時間切れや、作るはずのファイルがないときの答えも、ここで決める
+    let step = |parts: &[String], packed: &Path, makes: Option<(&Path, &str)>| {
+        let packed = text(packed);
+        let fill = |part: &String| part.replace("{in}", &input).replace("{packed}", &packed).replace("{out}", &out_text).replace("{cache}", &cache).replace("{threads}", &threads);
+        let cmd: Vec<String> = parts.iter().map(fill).collect();
+        let mut command = Command::new(program(base, &cmd[0]));
+        command.args(&cmd[1..]).current_dir(base).env(HELD, "1").stdin(Stdio::null()).stdout(file(&stdout)).stderr(file(&stderr));
+        let start = Instant::now();
+        let child = command.spawn().unwrap_or_else(|e| misuse(&format!("bad settings: cannot start {} ({e})", entry.name)));
+        let end = match timeout {
+            Some(limit) => within(child, limit),
+            None => Some(memory::wait(child)),
+        };
+        let seconds = start.elapsed().as_secs_f64();
+        let Some((status, (memory, cpu))) = end else {
+            return Outcome { answer: Answer::TimeUp, seconds, pack: None, memory: None, cpu: None, error: Some(format!("stopped after {} s", timeout.unwrap_or_default())) };
+        };
+        let mut error = vec![];
+        let _ = File::open(&stderr).and_then(|f| f.take(300).read_to_end(&mut error));
+        let error = String::from_utf8_lossy(&error).trim().lines().next().map(String::from);
+        if let Some((_, mark)) = makes.filter(|(made, _)| code(status) == 0 && !made.is_file()) {
+            return Outcome { answer: Answer::NoFile, seconds, pack: None, memory, cpu, error: Some(format!("ended with 0 but did not write {mark}")) };
+        }
+        let body = digest(&answered(scratch));
+        Outcome { answer: Answer::Done { code: code(status), body }, seconds, pack: None, memory, cpu, error }
     };
-    let seconds = start.elapsed().as_secs_f64();
 
-    let Some((status, (memory, cpu))) = end else {
-        return Outcome { answer: Answer::TimeUp, seconds, memory: None, cpu: None, error: Some(format!("stopped after {} s", timeout.unwrap_or_default())) };
-    };
-    let mut error = vec![];
-    let _ = File::open(&stderr).and_then(|f| f.take(300).read_to_end(&mut error));
-    let error = String::from_utf8_lossy(&error).trim().lines().next().map(String::from);
-    if code(status) == 0 && entry.writes() && !out.is_file() {
-        return Outcome { answer: Answer::NoFile, seconds, memory, cpu, error: Some("ended with 0 but did not write {out}".into()) };
+    let packed = scratch.at("packed");
+    let Some(pack) = &entry.pack else { return step(&entry.cmd, &packed, entry.writes().then_some((&out, "{out}"))) };
+    // 空のフォルダの中で詰めさせ、詰めたファイルだけを別の場所へ移す。隣に何かを隠しても、戻すときには残っていない
+    let (bag, _) = (scratch.at("bag"), fs::remove_file(&packed));
+    let fresh = || fs::remove_dir_all(&bag).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+    let trouble = |e: std::io::Error| -> ! { misuse(&format!("cannot use the temporary folder ({e})")) };
+    fresh().and_then(|()| fs::create_dir(&bag)).unwrap_or_else(|e| trouble(e));
+    let inside = bag.join("packed");
+    let first = step(pack, &inside, Some((&inside, "{packed}")));
+    // 詰める側が失敗で終わるのが正しい入力もある。そのときは、それが答え
+    if !matches!(first.answer, Answer::Done { code: 0, .. }) {
+        return first;
     }
-    let body = digest(&answered(scratch));
-    Outcome { answer: Answer::Done { code: code(status), body }, seconds, memory, cpu, error }
+    let bytes = fs::metadata(&inside).map(|about| about.len()).unwrap_or_else(|e| trouble(e));
+    fs::rename(&inside, &packed).and_then(|()| fresh()).unwrap_or_else(|e| trouble(e));
+    let _ = fs::remove_file(&out);
+    let then = step(&entry.cmd, &packed, entry.writes().then_some((&out, "{out}")));
+    Outcome { seconds: first.seconds + then.seconds, pack: Some(Packed { seconds: first.seconds, memory: first.memory, bytes }), cpu: first.cpu.zip(then.cpu).map(|(a, b)| a + b), ..then }
+}
+
+/// ファイルとフォルダの大きさの合計。フォルダは中まで数え、リンクの先は数えない
+pub fn weigh(base: &Path, paths: &[String]) -> Result<u64, String> {
+    fn one(path: &Path) -> std::io::Result<u64> {
+        let about = fs::symlink_metadata(path)?;
+        if !about.is_dir() {
+            return Ok(about.len());
+        }
+        fs::read_dir(path)?.map(|item| one(&item?.path())).sum()
+    }
+    // 名前で指した 1 つ目だけは、リンクの先を量る
+    paths.iter().map(|path| fs::canonicalize(base.join(path)).and_then(|at| one(&at)).map_err(|e| format!("cannot weigh {path} ({e})"))).sum()
 }
 
 /// 答えの入ったファイル。`{out}` を受け取らない候補と、ファイルを作る前にエラーで終わった候補は、標準出力

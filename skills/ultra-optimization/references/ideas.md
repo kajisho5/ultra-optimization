@@ -63,7 +63,7 @@ What to try after your own best version. One change at a time, on top of the bes
 
 ## Smaller
 
-Leave out first, then arrange, then pack. Packing cannot make up for what should not be there.
+Leave out first, then arrange, then pack. Packing cannot make up for what should not be there. `goal = "size"` in `race.toml` lets the judge weigh every step.
 
 ### Leave out
 

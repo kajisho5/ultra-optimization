@@ -4,7 +4,7 @@ description: Make a program faster, or files, apps and data smaller, without cha
 license: MIT
 compatibility: Needs a shell (sh). The bundled tool is downloaded from GitHub, or built with Rust 1.89 or later where that is not possible. No libraries.
 metadata:
-  version: "0.5.1"
+  version: "0.6.0"
 ---
 
 # ultra-optimization
@@ -32,7 +32,7 @@ For files, apps, downloads and stored data. What comes out has to stay exactly t
 1. Write down today's size and which size it is: the download, on disk, or in memory. List what takes the space, largest first.
 2. Read "Smaller" in [references/ideas.md](references/ideas.md), and try what fits, one change at a time, leaving out before packing.
 3. After every change, unpack or run it and compare with the original, byte for byte, also for empty, tiny, random and already packed inputs.
-4. The judge does not measure file sizes yet. Let it check the round trip and the time: an entry whose `cmd` is a script that packs `{in}` and unpacks it to `{out}`, against a reference that copies. Note the sizes yourself.
+4. Let the judge weigh. Put `goal = "size"` at the top of `race.toml`. For packing, an entry has `pack` (`{in}` to `{packed}`) and `cmd` (`{packed}` to `{out}`), and the reference is a plain copy. For an app or a build, `weigh` names the files and folders that count; an unpacker that has to come along counts too. `ultra race --help` shows the format. For build settings, `ultra sweep race.toml` then looks for the smallest by itself.
 5. Put size, time to pack, time to unpack and memory in one table, next to an established tool (zstd, xz or brotli, at a fast and at its strongest setting), on data that you did not tune with. Smaller but much slower is a trade, not a win: say so, and let the person decide.
 6. Random, encrypted and already packed data does not shrink. No method shrinks every file. If someone claims it, the check is wrong.
 

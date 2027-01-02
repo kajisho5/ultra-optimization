@@ -51,6 +51,38 @@ fn main() {
             _ => panic!("知らない性質です: {law}"),
         }
     }
+    // 詰める側と戻す側。同じバイトの続きを「長さ・値」の 2 バイトにする
+    let squeeze = |data: &[u8]| data.chunk_by(|a, b| a == b).flat_map(|run| run.chunks(255)).flat_map(|run| [run.len() as u8, run[0]]).collect::<Vec<u8>>();
+    match kind {
+        "copy" => return fs::write(out, data).unwrap(),
+        "pack" | "pack-slow" => {
+            thread::sleep(Duration::from_millis(if kind == "pack" { 0 } else { 60 }));
+            return fs::write(out, squeeze(&data)).unwrap();
+        }
+        // 詰めずに、そのまま渡す
+        "pack-plain" => return fs::write(out, data.iter().flat_map(|&b| [1, b]).collect::<Vec<u8>>()).unwrap(),
+        // 4096 バイトのときだけ、最後の続きを忘れる
+        "pack-broken" => {
+            let all = squeeze(&data);
+            return fs::write(out, &all[..all.len() - if data.len() == 4096 { 2 } else { 0 }]).unwrap();
+        }
+        // 中身を隣のファイルに隠して、小さく見せる
+        "pack-hides" => {
+            fs::write(out.to_owned() + ".side", squeeze(&data)).unwrap();
+            fs::write(Path::new(out).with_file_name("side"), squeeze(&data)).unwrap();
+            return fs::write(out, "").unwrap();
+        }
+        "pack-nothing" => return,
+        "pack-exits" | "copy-exits" if data.is_empty() => process::exit(3),
+        "pack-exits" => return fs::write(out, squeeze(&data)).unwrap(),
+        "copy-exits" => return fs::write(out, data).unwrap(),
+        "unpack" | "unpack-hides" => {
+            let side = || fs::read(args[1].clone() + ".side").or_else(|_| fs::read(input.with_file_name("side"))).unwrap_or_default();
+            let all = if kind == "unpack" { data } else { side() };
+            return fs::write(out, all.chunks(2).flat_map(|run| vec![run[1]; run[0].into()]).collect::<Vec<u8>>()).unwrap();
+        }
+        _ => {}
+    }
     let mut answer = count(&data);
     match kind {
         "right" => {}

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+The judge can weigh.
+
+- **Packing.** An entry with `pack` makes `{packed}`, and its `cmd` has to rebuild the answer from that file alone, without seeing the input. The size is compared, and packing and unpacking are timed separately.
+- **Apps and builds.** `weigh` names files and folders whose size counts. For packed data, name the unpacker there, if it has to come along.
+- **`goal = "size"`** makes the smallest correct entry the best one. `ultra sweep` then looks for the build settings that give the smallest result, and shows what each one does to the speed.
+
+`race.toml` files from before work unchanged, unless a knob is called `packed`, which now has a meaning of its own. Lines written by `--log` have `sizes` when something was weighed.
+
+To update, run `npx skills add kajisho5/ultra-optimization` again, or download `ultra-optimization.skill` below.
+
 ## 0.5.1
 
 Three holes in the judge are closed. Each let a candidate pass that had not shown the right answer.
